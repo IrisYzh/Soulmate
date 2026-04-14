@@ -6,6 +6,7 @@ export interface UserProfile {
   space_photo_url: string
   ai_profile: string
   lifestyle_tags: LifestyleTag[]
+  custom_tags: string[]
   is_confirmed: boolean
   created_at: string
 }
@@ -19,7 +20,7 @@ export interface Group {
   created_at: string
 }
 
-// The 8 supported lifestyle tags (used for group matching and scene lookup)
+// Predefined lifestyle tags used for group matching and scene lookup
 export type LifestyleTag =
   | "artistic"
   | "minimalist"
@@ -29,9 +30,19 @@ export type LifestyleTag =
   | "intellectual"
   | "adventurous"
   | "homebody"
+  | "foodie"
+  | "fitness"
+  | "music-lover"
+  | "pet-parent"
+  | "night-owl"
+  | "early-bird"
+  | "traveler"
 
 // Shape returned by /api/generate-profile
 export interface GenerateProfileResponse {
   profile: string
-  tags: LifestyleTag[]
+  predefined_tags: LifestyleTag[]
+  custom_tags: string[]
+  facePhotoUrl: string
+  spacePhotoUrl: string
 }
