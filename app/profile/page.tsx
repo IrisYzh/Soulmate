@@ -1,12 +1,11 @@
-// Issue #3 + #4: Profile page — two modes depending on URL params
+// /profile page — two modes:
 //
 // Confirmation mode: ?facePhotoPath=...&spacePhotoPath=...
-//   → User just uploaded photos. ConfirmProfileClient calls /api/generate-profile,
-//     shows the AI result, and lets the user confirm & save.
+//   Called right after photo upload. Shows the AI-generated profile for the user to confirm.
 //
 // View mode: ?id=<uuid>
-//   → Server-renders a saved confirmed profile fetched directly from Supabase.
-//     Signed GET URLs are generated server-side (service role key never leaves server).
+//   Shows another user's profile from the browse page.
+//   Displays their name and hides the "Find My Group" button.
 
 import { redirect } from "next/navigation"
 import Image from "next/image"
@@ -19,6 +18,15 @@ interface SearchParams {
   facePhotoPath?: string
   spacePhotoPath?: string
   id?: string
+}
+
+function getDisplayName(user: UserProfile): string {
+  // Seed users have paths like "demo/alex-face.jpg"
+  if (user.face_photo_url.startsWith("demo/")) {
+    const match = user.face_photo_url.match(/^demo\/([^-]+)-face/)
+    if (match) return match[1].charAt(0).toUpperCase() + match[1].slice(1)
+  }
+  return `User ${user.id.slice(0, 6)}`
 }
 
 export default async function ProfilePage({
@@ -52,11 +60,10 @@ export default async function ProfilePage({
     )
   }
 
-  // ── View mode ──────────────────────────────────────────────
+  // ── View mode (other user's profile) ──────────────────────
   if (id) {
     const supabase = createServerClient()
 
-    // Fetch confirmed user row
     const { data: user, error } = await supabase
       .from("users")
       .select("*")
@@ -64,11 +71,8 @@ export default async function ProfilePage({
       .eq("is_confirmed", true)
       .single<UserProfile>()
 
-    if (error || !user) {
-      redirect("/upload")
-    }
+    if (error || !user) redirect("/browse")
 
-    // Generate fresh signed GET URLs (1-hour TTL) for private Storage buckets
     const [faceResult, spaceResult] = await Promise.all([
       supabase.storage.from("face-photos").createSignedUrl(user.face_photo_url, 3600),
       supabase.storage.from("space-photos").createSignedUrl(user.space_photo_url, 3600),
@@ -76,6 +80,7 @@ export default async function ProfilePage({
 
     const facePhotoUrl = faceResult.data?.signedUrl ?? null
     const spacePhotoUrl = spaceResult.data?.signedUrl ?? null
+    const displayName = getDisplayName(user)
 
     return (
       <main className="min-h-screen px-6 py-12">
@@ -83,62 +88,42 @@ export default async function ProfilePage({
 
           {/* Nav */}
           <div className="flex items-center justify-between">
-            <Link href="/" className="text-sm text-gray-400 hover:text-gray-600">
-              ← Home
-            </Link>
-            <Link
-              href="/browse"
-              className="text-sm text-gray-500 hover:text-gray-800"
-            >
-              Browse profiles →
+            <Link href="/browse" className="text-sm text-gray-400 hover:text-gray-600">
+              ← Browse
             </Link>
           </div>
 
           {/* Heading */}
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Your Profile</h1>
-            <p className="text-gray-400 text-sm mt-1">This is how others see you.</p>
+            <h1 className="text-2xl font-semibold text-gray-900">{displayName}</h1>
+            <p className="text-gray-400 text-sm mt-1">Soulmate AI profile</p>
           </div>
 
           {/* Photos */}
           <div className="grid grid-cols-2 gap-3">
             {facePhotoUrl ? (
               <div className="relative rounded-2xl overflow-hidden h-52">
-                <Image
-                  src={facePhotoUrl}
-                  alt="Face photo"
-                  fill
-                  className="object-cover"
-                />
+                <Image src={facePhotoUrl} alt="Face photo" fill className="object-cover" />
               </div>
             ) : (
               <PhotoPlaceholder label="Face photo" />
             )}
             {spacePhotoUrl ? (
               <div className="relative rounded-2xl overflow-hidden h-52">
-                <Image
-                  src={spacePhotoUrl}
-                  alt="Space photo"
-                  fill
-                  className="object-cover"
-                />
+                <Image src={spacePhotoUrl} alt="Space photo" fill className="object-cover" />
               </div>
             ) : (
               <PhotoPlaceholder label="Space photo" />
             )}
           </div>
 
-          {/* AI Profile description */}
+          {/* AI Profile */}
           <div className="bg-gray-50 rounded-2xl p-5">
-            <p className="text-xs text-gray-400 uppercase tracking-wide mb-3">
-              AI Profile
-            </p>
-            <p className="text-gray-800 leading-relaxed text-[15px]">
-              {user.ai_profile}
-            </p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide mb-3">AI Profile</p>
+            <p className="text-gray-800 leading-relaxed text-[15px]">{user.ai_profile}</p>
           </div>
 
-          {/* Lifestyle tags */}
+          {/* Tags */}
           <div className="space-y-3">
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wide mb-3">Lifestyle</p>
@@ -153,7 +138,6 @@ export default async function ProfilePage({
                 ))}
               </div>
             </div>
-
             {user.custom_tags?.length > 0 && (
               <div>
                 <p className="text-xs text-gray-400 uppercase tracking-wide mb-3">Just me</p>
@@ -171,21 +155,12 @@ export default async function ProfilePage({
             )}
           </div>
 
-          {/* CTA */}
-          <Link
-            href={`/group?userId=${id}`}
-            className="block w-full text-center py-3 bg-gray-900 text-white rounded-xl font-medium text-sm hover:bg-gray-700 transition-colors"
-          >
-            Find My Group →
-          </Link>
-
         </div>
       </main>
     )
   }
 
-  // ── No valid params — send to upload ──────────────────────
-  redirect("/upload")
+  redirect("/browse")
 }
 
 function PhotoPlaceholder({ label }: { label: string }) {
