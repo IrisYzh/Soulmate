@@ -94,3 +94,30 @@ CREATE POLICY "Anon can read groups"
   ON public.groups FOR SELECT
   TO anon
   USING (true);
+
+
+-- ─────────────────────────────────────────────
+-- 5. group_messages table
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.group_messages (
+  id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id   uuid        NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  user_id    uuid        NOT NULL,
+  message    text        NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS group_messages_group_id_idx ON public.group_messages(group_id, created_at);
+
+ALTER TABLE public.group_messages ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on group_messages"
+  ON public.group_messages FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+CREATE POLICY "Anon can read group_messages"
+  ON public.group_messages FOR SELECT
+  TO anon
+  USING (true);

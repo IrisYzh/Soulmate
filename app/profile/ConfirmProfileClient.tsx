@@ -72,7 +72,7 @@ export default function ConfirmProfileClient({ facePhotoPath, spacePhotoPath }: 
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? "Failed to save profile.")
 
-      router.push(`/profile?id=${json.userId}`)
+      router.push(`/me`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to save. Please try again.")
       setStage("ready")
