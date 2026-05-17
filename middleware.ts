@@ -1,19 +1,51 @@
+import { createServerClient } from "@supabase/ssr"
 import { NextRequest, NextResponse } from "next/server"
 
-export function middleware(request: NextRequest) {
-  const response = NextResponse.next()
+// Routes that require a logged-in user
+const PROTECTED = ["/upload", "/me", "/group"]
 
-  // Assign a stable browser identity if not yet set
-  if (!request.cookies.get("soulmate_uid")) {
-    response.cookies.set("soulmate_uid", crypto.randomUUID(), {
-      maxAge: 60 * 60 * 24 * 365, // 1 year
-      path: "/",
-      sameSite: "lax",
-      httpOnly: false, // readable client-side for the chat page
-    })
+export async function middleware(request: NextRequest) {
+  let supabaseResponse = NextResponse.next({ request })
+
+  // Build a Supabase client that can read + refresh the session cookie
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll()
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          supabaseResponse = NextResponse.next({ request })
+          cookiesToSet.forEach(({ name, value, options }) =>
+            supabaseResponse.cookies.set(name, value, options)
+          )
+        },
+      },
+    }
+  )
+
+  // Refresh the session (keeps the JWT alive between requests)
+  const { data: { user } } = await supabase.auth.getUser()
+
+  const { pathname } = request.nextUrl
+
+  // Redirect unauthenticated users away from protected routes
+  const isProtected = PROTECTED.some((r) => pathname.startsWith(r))
+  if (isProtected && !user) {
+    const loginUrl = new URL("/login", request.url)
+    loginUrl.searchParams.set("next", pathname)
+    return NextResponse.redirect(loginUrl)
   }
 
-  return response
+  // Already logged in — redirect away from auth pages
+  if (user && (pathname === "/login" || pathname === "/signup")) {
+    return NextResponse.redirect(new URL("/me", request.url))
+  }
+
+  return supabaseResponse
 }
 
 export const config = {

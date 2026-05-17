@@ -60,7 +60,7 @@ const TABS: Tab[] = [
     ),
   },
   {
-    label: "Profile",
+    label: "Me",
     href: "/me",
     match: (p) => p === "/me",
     icon: (

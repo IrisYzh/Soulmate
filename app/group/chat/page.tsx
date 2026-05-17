@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import Image from "next/image"
+import { createBrowserClient } from "@/lib/supabase/client"
 
 interface Message {
   id: string
@@ -10,12 +11,6 @@ interface Message {
   message: string
   created_at: string
   avatar_url: string | null
-}
-
-function getCookieValue(name: string): string | null {
-  if (typeof document === "undefined") return null
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
-  return match ? decodeURIComponent(match[1]) : null
 }
 
 function formatTime(iso: string): string {
@@ -54,14 +49,16 @@ export default function GroupChatPage() {
       router.replace("/group")
       return
     }
-    currentUserId.current = getCookieValue("soulmate_uid")
 
-    async function load() {
+    async function init() {
+      const supabase = createBrowserClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      currentUserId.current = user?.id ?? null
       setLoading(true)
       await fetchMessages()
       setLoading(false)
     }
-    load()
+    init()
   }, [groupId, router, fetchMessages])
 
   // Scroll to bottom whenever messages change

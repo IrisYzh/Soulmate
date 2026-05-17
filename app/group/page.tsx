@@ -1,5 +1,5 @@
-import { cookies } from "next/headers"
 import { createServerClient } from "@/lib/supabase/server"
+import { getCurrentUser } from "@/lib/supabase/ssr"
 import Image from "next/image"
 import Link from "next/link"
 import { redirect } from "next/navigation"
@@ -75,12 +75,12 @@ export default async function GroupPage({
 }: {
   searchParams: Promise<{ userId?: string }>
 }) {
-  // Resolve userId from URL param OR the browser's cookie
+  // Resolve userId from URL param OR the current auth user
   const { userId: userIdParam } = await searchParams
-  const cookieStore = await cookies()
-  const userId = userIdParam ?? cookieStore.get("soulmate_uid")?.value
+  const authUser = await getCurrentUser()
+  const userId = userIdParam ?? authUser?.id
 
-  if (!userId) redirect("/upload")
+  if (!userId) redirect("/login")
 
   const supabase = createServerClient()
 

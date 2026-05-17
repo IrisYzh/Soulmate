@@ -1,8 +1,8 @@
-// GET  /api/messages?groupId=xxx   → returns messages with sender face_photo_url
-// POST /api/messages               → sends a message (reads user_id from cookie)
+// GET  /api/messages?groupId=xxx   → returns messages with sender avatar_url
+// POST /api/messages               → sends a message (reads user from auth session)
 
 import { NextRequest, NextResponse } from "next/server"
-import { cookies } from "next/headers"
+import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
 
 export async function GET(request: NextRequest) {
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Failed to load messages." }, { status: 500 })
   }
 
-  // Generate a signed face photo URL for each unique sender
+  // Generate signed face photo URLs for each unique sender
   const uniquePaths = [
     ...new Set(
       (data ?? [])
@@ -44,7 +44,8 @@ export async function GET(request: NextRequest) {
   )
 
   const messages = (data ?? []).map((m) => {
-    const facePath = (m.users as unknown as { face_photo_url: string } | null)?.face_photo_url ?? ""
+    const facePath =
+      (m.users as unknown as { face_photo_url: string } | null)?.face_photo_url ?? ""
     return {
       id: m.id,
       group_id: m.group_id,
@@ -59,11 +60,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const cookieStore = await cookies()
-  const userId = cookieStore.get("soulmate_uid")?.value
-
-  if (!userId) {
-    return NextResponse.json({ error: "No user identity found." }, { status: 401 })
+  const user = await getCurrentUser()
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated." }, { status: 401 })
   }
 
   const body = await request.json()
@@ -77,7 +76,7 @@ export async function POST(request: NextRequest) {
 
   const { error } = await supabase.from("group_messages").insert({
     group_id: groupId,
-    user_id: userId,
+    user_id: user.id,
     message: message.trim(),
   })
 

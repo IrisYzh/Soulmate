@@ -2,6 +2,7 @@
 
 export interface UserProfile {
   id: string
+  display_name: string | null
   face_photo_url: string
   space_photo_url: string
   ai_profile: string
