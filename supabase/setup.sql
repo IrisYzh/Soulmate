@@ -69,6 +69,13 @@ CREATE POLICY "Anon can read confirmed users"
   TO anon
   USING (is_confirmed = true);
 
+-- Authenticated users can update their own record (e.g. editing ai_profile)
+CREATE POLICY "Users can update their own record"
+  ON public.users FOR UPDATE
+  TO authenticated
+  USING (auth.uid() = id)
+  WITH CHECK (auth.uid() = id);
+
 
 -- ─────────────────────────────────────────────
 -- 4. groups table

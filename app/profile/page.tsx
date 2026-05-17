@@ -21,6 +21,7 @@ interface SearchParams {
 }
 
 function getDisplayName(user: UserProfile): string {
+  if (user.display_name) return user.display_name
   // Seed users have paths like "demo/alex-face.jpg"
   if (user.face_photo_url.startsWith("demo/")) {
     const match = user.face_photo_url.match(/^demo\/([^-]+)-face/)

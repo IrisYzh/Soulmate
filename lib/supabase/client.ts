@@ -1,10 +1,9 @@
-// Browser-side Supabase client factory — safe for use in Client Components.
-// Call createBrowserClient() inside component functions, not at module level,
-// so the client is only instantiated at runtime (avoids build-time env var errors).
-import { createClient } from "@supabase/supabase-js"
+// Browser-side Supabase client — for use in Client Components only.
+// Uses @supabase/ssr so that auth session cookies are handled correctly.
+import { createBrowserClient as createSSRBrowserClient } from "@supabase/ssr"
 
 export function createBrowserClient() {
-  return createClient(
+  return createSSRBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )

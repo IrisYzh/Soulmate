@@ -1,5 +1,5 @@
-import { cookies } from "next/headers"
 import { createServerClient } from "@/lib/supabase/server"
+import { getCurrentUser } from "@/lib/supabase/ssr"
 import Image from "next/image"
 import Link from "next/link"
 import type { UserProfile } from "@/lib/types"
@@ -7,8 +7,7 @@ import type { UserProfile } from "@/lib/types"
 export const revalidate = 0
 
 export default async function BrowsePage() {
-  const cookieStore = await cookies()
-  const currentUserId = cookieStore.get("soulmate_uid")?.value
+  const currentUser = await getCurrentUser()
 
   const supabase = createServerClient()
 
@@ -18,8 +17,8 @@ export default async function BrowsePage() {
     .eq("is_confirmed", true)
     .order("created_at", { ascending: true })
 
-  if (currentUserId) {
-    query = query.neq("id", currentUserId)
+  if (currentUser) {
+    query = query.neq("id", currentUser.id)
   }
 
   const { data, error } = await query
@@ -83,6 +82,15 @@ export default async function BrowsePage() {
   )
 }
 
+function resolveDisplayName(user: UserProfile): string {
+  if (user.display_name) return user.display_name
+  if (user.face_photo_url.startsWith("demo/")) {
+    const match = user.face_photo_url.match(/^demo\/([^-]+)-face/)
+    if (match) return match[1].charAt(0).toUpperCase() + match[1].slice(1)
+  }
+  return `User ${user.id.slice(0, 6)}`
+}
+
 function ProfileCard({
   user,
   signedFaceUrl,
@@ -90,6 +98,8 @@ function ProfileCard({
   user: UserProfile
   signedFaceUrl: string | null
 }) {
+  const displayName = resolveDisplayName(user)
+
   return (
     <Link
       href={`/profile?id=${user.id}`}
@@ -111,7 +121,8 @@ function ProfileCard({
       </div>
 
       <div className="p-4 space-y-3">
-        <p className="text-gray-700 text-sm leading-relaxed line-clamp-2">
+        <p className="font-medium text-gray-900 text-sm">{displayName}</p>
+        <p className="text-gray-500 text-sm leading-relaxed line-clamp-2">
           {user.ai_profile}
         </p>
 
