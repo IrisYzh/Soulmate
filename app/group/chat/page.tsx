@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useCallback } from "react"
+import { useEffect, useRef, useState, useCallback, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import Image from "next/image"
 import { createBrowserClient } from "@/lib/supabase/client"
@@ -18,6 +18,14 @@ function formatTime(iso: string): string {
 }
 
 export default function GroupChatPage() {
+  return (
+    <Suspense>
+      <GroupChatContent />
+    </Suspense>
+  )
+}
+
+function GroupChatContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const groupId = searchParams.get("groupId")
