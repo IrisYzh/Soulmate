@@ -1,0 +1,189 @@
+// Circle generation helper — runs the subset-based matcher + AI scene + insert.
+// Called when a user needs a candidate circle (currently from /browse).
+//
+// Algorithm (matches the spec the user landed on):
+//   - Pick the largest 1–3 subset of the user's lifestyle tags such that at
+//     least one other user has ALL those tags.
+//   - Group composition = current user + up to 4 other matched users.
+//   - shared_tags = the chosen subset (guaranteed present in every member).
+//   - The created group lands with member_ids = composition, joined_ids = []
+//     (no one has confirmed joining yet — it's a candidate suggestion).
+
+import "server-only"
+import type { SupabaseClient } from "@supabase/supabase-js"
+import type { LifestyleTag, UserProfile } from "./types"
+import { generateGroupAI, nextMeetingAt } from "./groupAI"
+
+function subsetsOfSize<T>(arr: T[], size: number): T[][] {
+  if (size === 0) return [[]]
+  if (arr.length < size) return []
+  if (arr.length === size) return [arr.slice()]
+  const [head, ...rest] = arr
+  return [
+    ...subsetsOfSize(rest, size - 1).map((s) => [head, ...s]),
+    ...subsetsOfSize(rest, size),
+  ]
+}
+
+interface MatchResult {
+  sharedTags: LifestyleTag[]
+  members: UserProfile[]
+}
+
+type Pick_ = { subset: LifestyleTag[]; matches: UserProfile[] }
+
+/** A circle needs at least this many members total (current user + N others). */
+const MIN_CIRCLE_SIZE = 3
+
+export function matchCircle(me: UserProfile, others: UserProfile[]): MatchResult | null {
+  const myTags = me.lifestyle_tags
+  if (myTags.length === 0) return null
+
+  let bestPick: Pick_ | null = null
+  for (const size of [3, 2, 1]) {
+    if (size > myTags.length) continue
+    let bestForSize: Pick_ | null = null
+    for (const subset of subsetsOfSize(myTags, size)) {
+      const matches = others.filter((u) =>
+        subset.every((t) => u.lifestyle_tags.includes(t))
+      )
+      // Need at least (MIN_CIRCLE_SIZE - 1) other people who all carry the
+      // full subset — otherwise the circle is too small to be interesting.
+      if (
+        matches.length >= MIN_CIRCLE_SIZE - 1 &&
+        (!bestForSize || matches.length > bestForSize.matches.length)
+      ) {
+        bestForSize = { subset, matches }
+      }
+    }
+    if (bestForSize) {
+      bestPick = bestForSize
+      break
+    }
+  }
+  if (!bestPick) return null
+
+  return {
+    sharedTags: [...bestPick.subset].sort() as LifestyleTag[],
+    members: [me, ...bestPick.matches.slice(0, 4)],
+  }
+}
+
+/**
+ * Ensure the user has at least one candidate circle (in member_ids but NOT in
+ * joined_ids). If they already have one, this is a no-op. Otherwise it runs
+ * the matcher + AI generation + insert.
+ *
+ * Returns the candidate group id if one exists or was created, null otherwise
+ * (e.g. user has no tags, or no other users to match with).
+ */
+export async function ensureCandidateCircle(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<string | null> {
+  // 1. Does the user already have any candidate circle?
+  //    Candidate = member of the composition but not yet in joined_ids.
+  const { data: candidateRows } = await supabase
+    .from("groups")
+    .select("id, member_ids, joined_ids")
+    .contains("member_ids", [userId])
+    .limit(20)
+
+  const candidates = (candidateRows ?? []) as Pick<
+    { id: string; member_ids: string[]; joined_ids: string[] },
+    "id" | "member_ids" | "joined_ids"
+  >[]
+
+  const existingCandidate = candidates.find(
+    (g) => !(g.joined_ids ?? []).includes(userId)
+  )
+  if (existingCandidate) return existingCandidate.id
+
+  // 2. No candidate — generate one.
+  const { data: me } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", userId)
+    .eq("is_confirmed", true)
+    .single<UserProfile>()
+  if (!me) return null
+
+  const { data: othersRaw } = await supabase
+    .from("users")
+    .select("*")
+    .eq("is_confirmed", true)
+    .neq("id", userId)
+  const others = (othersRaw ?? []) as UserProfile[]
+
+  const match = matchCircle(me, others)
+  if (!match) return null
+
+  const cities = match.members
+    .map((m) => m.city)
+    .filter((c): c is string => Boolean(c))
+
+  const ai = await generateGroupAI(match.sharedTags, cities)
+  const title = ai?.title ?? "Your circle"
+  const suggestedScene = ai?.suggested_scene ?? ""
+  const sceneDescription = ai?.scene_description ?? ""
+  const meetingAt = nextMeetingAt().toISOString()
+
+  // Just-in-time re-check before INSERT to narrow the TOCTOU window between
+  // the candidate check above and the insert below. If a parallel request beat
+  // us to it, reuse that group instead of creating a duplicate.
+  const { data: raceRows } = await supabase
+    .from("groups")
+    .select("id, joined_ids")
+    .contains("member_ids", [userId])
+    .limit(20)
+  const raceWinner = (raceRows ?? []).find(
+    (g) => !((g.joined_ids as string[]) ?? []).includes(userId)
+  )
+  if (raceWinner) return raceWinner.id as string
+
+  const { data: inserted, error } = await supabase
+    .from("groups")
+    .insert({
+      member_ids: match.members.map((m) => m.id),
+      joined_ids: [],
+      shared_tags: match.sharedTags,
+      title,
+      suggested_scene: suggestedScene,
+      scene_description: sceneDescription,
+      meeting_at: meetingAt,
+    })
+    .select("id")
+    .single()
+
+  if (error || !inserted) {
+    console.error("[ensureCandidateCircle] insert failed:", error)
+    return null
+  }
+
+  // BUG-02: even with the just-in-time check, two simultaneous requests can
+  // both pass it and both INSERT (Supabase has no transactions over the JS
+  // client and there's no unique constraint on member_ids). Post-INSERT
+  // cleanup: if multiple candidate circles now exist for this user, keep the
+  // oldest and delete the rest. Returns the surviving id.
+  const { data: postRows } = await supabase
+    .from("groups")
+    .select("id, joined_ids, created_at")
+    .contains("member_ids", [userId])
+  const stillCandidates = ((postRows ?? []) as {
+    id: string; joined_ids: string[]; created_at: string
+  }[]).filter((g) => !(g.joined_ids ?? []).includes(userId))
+
+  if (stillCandidates.length > 1) {
+    stillCandidates.sort((a, b) => a.created_at.localeCompare(b.created_at))
+    const keep = stillCandidates[0]
+    const toDelete = stillCandidates.slice(1).map((g) => g.id)
+    console.warn(
+      `[ensureCandidateCircle] race created ${stillCandidates.length} duplicate ` +
+      `candidates for user ${userId}; keeping ${keep.id}, deleting ${toDelete.length} extra(s).`
+    )
+    await supabase.from("groups").delete().in("id", toDelete)
+    return keep.id
+  }
+
+  return inserted.id as string
+}

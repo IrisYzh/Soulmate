@@ -1,9 +1,12 @@
 "use client"
 
-import { useState, Suspense } from "react"
+import { Suspense, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createBrowserClient } from "@/lib/supabase/client"
+import {
+  SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2, SPHERE_HIGHLIGHT,
+} from "@/components/sphere/tokens"
 
 function LoginForm() {
   const router = useRouter()
@@ -22,55 +25,66 @@ function LoginForm() {
 
     const supabase = createBrowserClient()
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-
     if (error) {
       setError(error.message)
       setLoading(false)
       return
     }
-
     router.push(next)
     router.refresh()
   }
 
   return (
-    <form onSubmit={handleLogin} className="space-y-4">
-      <div>
-        <label className="text-sm font-medium text-gray-700 block mb-1">Email</label>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          autoComplete="email"
-          placeholder="you@example.com"
-          className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-gray-300"
-        />
-      </div>
-
-      <div>
-        <label className="text-sm font-medium text-gray-700 block mb-1">Password</label>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          autoComplete="current-password"
-          placeholder="••••••••"
-          className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-gray-300"
-        />
-      </div>
+    <form onSubmit={handleLogin}>
+      <SphereField
+        label="email"
+        value={email}
+        onChange={setEmail}
+        placeholder="you@example.com"
+        type="email"
+      />
+      <SphereField
+        label="password"
+        value={password}
+        onChange={setPassword}
+        placeholder="••••••••"
+        type="password"
+      />
 
       {error && (
-        <p className="text-sm text-red-500 bg-red-50 rounded-xl px-4 py-3">{error}</p>
+        <p
+          style={{
+            margin: "0 0 12px 4px",
+            fontFamily: "var(--font-inter), sans-serif",
+            fontSize: 12,
+            fontWeight: 600,
+            color: "#C2362A",
+          }}
+        >
+          {error}
+        </p>
       )}
 
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-3 bg-gray-900 text-white rounded-xl font-medium text-sm hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="btn-press"
+        style={{
+          width: "100%",
+          height: 52,
+          borderRadius: 999,
+          border: "none",
+          cursor: loading ? "not-allowed" : "pointer",
+          background: loading ? "#D8CFC4" : SPHERE_INK,
+          color: loading ? "#8A7F76" : SPHERE_CREAM,
+          fontFamily: "var(--font-inter), sans-serif",
+          fontWeight: 600,
+          fontSize: 15,
+          letterSpacing: "-0.005em",
+          marginTop: 4,
+        }}
       >
-        {loading ? "Signing in…" : "Sign In"}
+        {loading ? "signing in…" : "sign in"}
       </button>
     </form>
   )
@@ -78,24 +92,148 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-sm space-y-8">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Welcome back</h1>
-          <p className="text-gray-500 text-sm mt-1">Sign in to your Soulmate AI account.</p>
+    <main
+      style={{
+        minHeight: "100dvh",
+        background: SPHERE_BG,
+        padding: "40px 22px 120px",
+        display: "flex",
+        flexDirection: "column",
+      }}
+      className="native-scroll"
+    >
+      <div style={{ maxWidth: 420, margin: "0 auto", width: "100%" }}>
+        <div
+          style={{
+            fontFamily: "var(--font-fraunces), Georgia, serif",
+            fontWeight: 700,
+            fontStyle: "italic",
+            fontSize: 26,
+            letterSpacing: "-0.025em",
+            color: SPHERE_INK,
+            marginBottom: 26,
+          }}
+        >
+          soulmate
+          <span
+            style={{
+              fontFamily: "var(--font-inter), sans-serif",
+              fontStyle: "normal",
+              fontWeight: 800,
+              fontSize: 10,
+              letterSpacing: "0.14em",
+              color: "#fff",
+              textTransform: "uppercase",
+              padding: "2px 6px",
+              borderRadius: 5,
+              background: SPHERE_HIGHLIGHT,
+              marginLeft: 6,
+              verticalAlign: "middle",
+            }}
+          >
+            ai
+          </span>
         </div>
+
+        <div
+          style={{
+            fontFamily: "var(--font-inter), sans-serif",
+            fontSize: 11, fontWeight: 700,
+            letterSpacing: "0.10em",
+            color: SPHERE_INK2,
+            textTransform: "uppercase",
+            marginBottom: 8,
+          }}
+        >
+          welcome back
+        </div>
+        <h1
+          style={{
+            margin: "0 0 22px",
+            fontFamily: "var(--font-fraunces), Georgia, serif",
+            fontWeight: 800,
+            fontSize: 32,
+            lineHeight: 1.05,
+            color: SPHERE_INK,
+            letterSpacing: "-0.03em",
+          }}
+        >
+          good to see <span style={{ fontStyle: "italic", color: SPHERE_HIGHLIGHT }}>you again.</span>
+        </h1>
 
         <Suspense>
           <LoginForm />
         </Suspense>
 
-        <p className="text-center text-sm text-gray-500">
-          No account?{" "}
-          <Link href="/signup" className="text-gray-900 font-medium hover:underline">
-            Sign up
+        <p
+          style={{
+            marginTop: 22,
+            textAlign: "center",
+            fontFamily: "var(--font-inter), sans-serif",
+            fontSize: 13,
+            color: SPHERE_INK2,
+          }}
+        >
+          new here?{" "}
+          <Link
+            href="/signup"
+            style={{ color: SPHERE_HIGHLIGHT, fontWeight: 700, textDecoration: "none" }}
+          >
+            sign up
           </Link>
         </p>
       </div>
     </main>
+  )
+}
+
+function SphereField({
+  label, value, onChange, placeholder, type = "text",
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  type?: string
+}) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div
+        style={{
+          fontFamily: "var(--font-inter), sans-serif",
+          fontSize: 10.5,
+          fontWeight: 700,
+          letterSpacing: "0.10em",
+          color: SPHERE_INK2,
+          textTransform: "uppercase",
+          marginBottom: 6,
+          paddingLeft: 4,
+        }}
+      >
+        {label}
+      </div>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        required
+        autoComplete={type === "password" ? "current-password" : type}
+        style={{
+          width: "100%",
+          padding: "14px 18px",
+          borderRadius: 16,
+          background: SPHERE_CREAM,
+          border: `1.5px solid ${SPHERE_INK}`,
+          outline: "none",
+          color: SPHERE_INK,
+          fontFamily: "var(--font-inter), sans-serif",
+          fontSize: 15,
+          fontWeight: 500,
+          letterSpacing: "-0.005em",
+          boxSizing: "border-box",
+        }}
+      />
+    </div>
   )
 }
