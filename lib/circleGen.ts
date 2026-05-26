@@ -297,3 +297,96 @@ export async function ensureCandidateCircle(
 
   return inserted.id as string
 }
+
+/**
+ * Eagerly create any new circles that this user enables.
+ *
+ * When a user finishes onboarding (or updates their vibes), some sets of
+ * shared tags may have just crossed the 3-member threshold. Walk every 1–3
+ * subset of the user's tags; if at least MIN_CIRCLE_SIZE users (including
+ * this one) carry the full subset AND no existing circle has exactly those
+ * shared_tags, insert a new circle with all those users in member_ids.
+ *
+ * AI title / scene fields are left blank — `backfillCircleAI` will fill them
+ * the first time someone views the circle, so this call stays fast.
+ */
+export async function discoverNewCircles(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<string[]> {
+  const { data: me } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", userId)
+    .eq("is_confirmed", true)
+    .single<UserProfile>()
+  if (!me || me.lifestyle_tags.length === 0) return []
+
+  const { data: othersRaw } = await supabase
+    .from("users")
+    .select("*")
+    .eq("is_confirmed", true)
+    .neq("id", userId)
+  const others = (othersRaw ?? []) as UserProfile[]
+
+  // Snapshot existing circles' shared_tags so we don't insert a duplicate.
+  // Normalise both sides by sorting + joining so order doesn't trip us up.
+  const { data: existingGroups } = await supabase
+    .from("groups")
+    .select("shared_tags")
+  const tagKey = (tags: string[]) => [...tags].sort().join("|")
+  const existingTagKeys = new Set(
+    (existingGroups ?? []).map((g) => tagKey((g.shared_tags as string[]) ?? []))
+  )
+
+  const pool = [me, ...others]
+  const createdIds: string[] = []
+
+  for (const size of [3, 2, 1]) {
+    if (size > me.lifestyle_tags.length) continue
+    for (const subset of subsetsOfSize(me.lifestyle_tags, size)) {
+      const key = tagKey(subset)
+      if (existingTagKeys.has(key)) continue
+
+      const matching = pool.filter((u) =>
+        subset.every((t) => u.lifestyle_tags.includes(t))
+      )
+      if (matching.length < MIN_CIRCLE_SIZE) continue
+
+      const sortedSubset = [...subset].sort()
+      const { data: inserted, error } = await supabase
+        .from("groups")
+        .insert({
+          member_ids: matching.map((u) => u.id),
+          joined_ids: [],
+          shared_tags: sortedSubset,
+          title: null,
+          suggested_scene: "",
+          scene_description: "",
+          meeting_at: nextMeetingAt().toISOString(),
+        })
+        .select("id")
+        .single()
+
+      if (error || !inserted) {
+        console.error(
+          `[discoverNewCircles] insert failed for tags ${sortedSubset.join(",")}:`,
+          error
+        )
+        continue
+      }
+      createdIds.push(inserted.id as string)
+      // Track the new key so a later subset in the same loop doesn't
+      // re-insert the same circle (shouldn't happen with distinct subsets,
+      // but cheap insurance).
+      existingTagKeys.add(key)
+    }
+  }
+
+  if (createdIds.length > 0) {
+    console.log(
+      `[discoverNewCircles] user ${userId} enabled ${createdIds.length} new circle(s): ${createdIds.join(", ")}`
+    )
+  }
+  return createdIds
+}

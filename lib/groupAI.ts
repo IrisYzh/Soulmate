@@ -43,18 +43,20 @@ async function callGPT4o(
       {
         role: "system",
         content:
-          "You name and stage IRL meetups for small friend circles. Be evocative, warm, and specific — never generic. Return only valid JSON, no markdown code fences.",
+          "You name small friend groups the way friends actually name themselves in a group chat — short, casual, plain English, lowercase. Return only valid JSON, no markdown code fences.",
       },
       {
         role: "user",
         content:
-          `A circle of ${cities.length} people share these vibes: ${sharedTags.join(", ") || "(none specific)"}.\n` +
-          `Members are in: ${cities.join(", ") || "an unspecified city"}. The meetup will take place in ${dominantCity}.\n\n` +
-          `Return this exact JSON shape:\n` +
+          `${cities.length} people share these vibes: ${sharedTags.join(", ") || "(none specific)"}.\n` +
+          `They live in: ${cities.join(", ") || "an unspecified city"}. They'll meet up in ${dominantCity}.\n\n` +
+          `Return this exact JSON:\n` +
           `{ "title": string, "suggested_scene": string, "scene_description": string }\n\n` +
-          `title: A short, evocative name for this circle (3–5 words, no quotes, no period). Should feel like a small club name, not a venue. Examples of good shape: "Quiet Bookshop Society", "Slow Listening Club", "Morning Trail Heads". Tone should reflect the shared vibes.\n\n` +
-          `suggested_scene: A specific, plausible real-world venue or activity in ${dominantCity} that matches these vibes. Be concrete — a named bookstore, a trailhead, a coffee shop, a record bar. If no perfect real venue exists, invent a plausible one with a real-sounding name and a neighborhood. Format: "Venue Name · Neighborhood" or "Venue Name, Neighborhood".\n\n` +
-          `scene_description: One sentence (max 22 words) describing what they would do together at this scene. Warm, specific, second-person plural ("you all").\n\n` +
+          `title: 2–4 words, lowercase, the way a friend group would name themselves in a group chat. Examples of the right vibe: "trail walkers", "book club", "brunch people", "coffee + maps", "sunday hikers", "paint night crew", "ramen run".\n` +
+          `  NEVER use these words/phrases: "society", "circle", "kin", "tribe", "collective", "artisans", "wanderlust", "globetrotter", "soulmate", "society", "guild", "club" by itself, "the ___ ones". No vintage / academic vocabulary. No title case. No quotes. No trailing period.\n\n` +
+          `suggested_scene: A specific real venue or activity in ${dominantCity} that fits these vibes. Be concrete — name a real bookstore, café, trailhead, park, record shop, etc. If no real one is a perfect fit, invent a plausible name and neighborhood. Format: "Venue Name · Neighborhood".\n\n` +
+          `scene_description: ONE short sentence, max 18 words, the way a friend would describe the plan in a text. Use simple verbs (meet, walk, eat, grab, swap, try, hang). Second-person plural ("you all"). Sentence fragments are fine.\n` +
+          `  NEVER use: "savor", "indulge", "amidst", "venture", "backdrop", "vibrant", "scenic", "explore the curated", "plein air", "cozy" (overused), "embark", "delight in", "immerse yourselves". No flowery language. No travel-magazine voice.\n\n` +
           `Only return these three keys. No other text.` +
           retryAddendum,
       },

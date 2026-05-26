@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
+import { discoverNewCircles } from "@/lib/circleGen"
 import type { LifestyleTag } from "@/lib/types"
 
 const ALLOWED_TAGS: LifestyleTag[] = [
@@ -91,6 +92,14 @@ export async function PATCH(request: NextRequest) {
       .map((g) => g.id as string)
     if (toDelete.length > 0) {
       await supabase.from("groups").delete().in("id", toDelete)
+    }
+
+    // After re-tagging, discover any newly viable circles the user enables.
+    // Non-fatal: failures are logged but don't block the PATCH response.
+    try {
+      await discoverNewCircles(supabase, user.id)
+    } catch (err) {
+      console.error("[profile PATCH] discoverNewCircles failed (non-fatal):", err)
     }
   }
 
