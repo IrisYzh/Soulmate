@@ -6,6 +6,7 @@ import Image from "next/image"
 import Link from "next/link"
 import type { UserProfile, Group } from "@/lib/types"
 import SphereHeader from "@/components/sphere/SphereHeader"
+import SphereMap from "@/components/sphere/SphereMap"
 import * as Icons from "@/components/sphere/icons"
 import {
   SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2, SPHERE_HIGHLIGHT,
@@ -217,13 +218,19 @@ function SpherePeopleCard({
   return (
     <div
       key={user.id}
-      className="sphere-screen-enter"
+      className="sphere-screen-enter sphere-scroll"
       style={{
         flex: 1,
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
         padding: "0 22px 12px",
+        // On shorter viewports, the orbital tag cluster + bio + action row
+        // can exceed the available height. Make the whole card scrollable
+        // instead of letting absolutely-positioned tags overflow into the
+        // bio underneath.
+        overflowY: "auto",
+        overscrollBehavior: "contain",
       }}
     >
       {/* Headline */}
@@ -256,8 +263,10 @@ function SpherePeopleCard({
         </div>
       </div>
 
-      {/* Portrait + orbital tags */}
-      <div style={{ position: "relative", flex: "0 1 auto", height: 326, margin: "8px 0 22px" }}>
+      {/* Portrait + orbital tags. flexShrink: 0 so the cluster keeps its
+          full 326px even when the surrounding card scrolls — otherwise the
+          absolutely-positioned tags would overflow into the bio below. */}
+      <div style={{ position: "relative", flexShrink: 0, height: 326, margin: "8px 0 22px" }}>
         <div
           style={{
             position: "absolute",
@@ -450,45 +459,7 @@ function SpherePeopleCard({
   )
 }
 
-// ── Mini map illustration ────────────────────────────────────
-function SphereMiniMap({ seed = 0 }: { seed?: number }) {
-  const a = seed % 2 === 0
-  return (
-    <div style={{ width: "100%", height: 96, borderRadius: 12, background: SPHERE_BG, overflow: "hidden", position: "relative" }}>
-      <svg viewBox="0 0 300 96" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-        <rect x={a ? 6 : 190} y={a ? 8 : 12} width={a ? 80 : 96} height={a ? 36 : 44} rx="10" fill="#CADC60" opacity="0.65" />
-        <path
-          d={a
-            ? "M198 70 Q 230 56, 260 70 T 300 76 L 300 96 L 198 96 Z"
-            : "M0 60 Q 28 50, 58 62 T 110 68 L 110 96 L 0 96 Z"}
-          fill="#BFDDF4" opacity="0.7"
-        />
-        <path
-          d={a
-            ? "M-4 56 C 60 60, 110 30, 180 36 S 290 50, 304 48"
-            : "M-4 40 C 70 38, 130 60, 200 56 S 290 38, 304 42"}
-          stroke="#E5DCC9" strokeWidth="9" fill="none" strokeLinecap="round"
-        />
-        <path
-          d={a
-            ? "M-4 56 C 60 60, 110 30, 180 36 S 290 50, 304 48"
-            : "M-4 40 C 70 38, 130 60, 200 56 S 290 38, 304 42"}
-          stroke={SPHERE_CREAM} strokeWidth="3" fill="none" strokeDasharray="6 4"
-        />
-        <line x1={a ? 110 : 170} y1="0" x2={a ? 150 : 130} y2="96" stroke="#E5DCC9" strokeWidth="7" strokeLinecap="round" />
-      </svg>
-      <div style={{ position: "absolute", left: "50%", top: "52%", transform: "translate(-50%, -100%)" }}>
-        <svg viewBox="0 0 24 32" style={{ width: 22, height: 30 }}>
-          <path
-            d="M12 1 C 6 1, 2 5, 2 11 C 2 18, 12 31, 12 31 C 12 31, 22 18, 22 11 C 22 5, 18 1, 12 1 Z"
-            fill={SPHERE_INK} stroke={SPHERE_CREAM} strokeWidth="1.6" strokeLinejoin="round"
-          />
-          <circle cx="12" cy="11" r="3.5" fill={SPHERE_CREAM} />
-        </svg>
-      </div>
-    </div>
-  )
-}
+// (Map placeholder removed — now using <SphereMap> with a real Google Maps embed.)
 
 // ── Group Card (Sphere) ──────────────────────────────────────
 function SphereGroupCard({
@@ -702,7 +673,7 @@ function SphereGroupCard({
           </div>
         )}
 
-        <SphereMiniMap seed={hashIndex(group.id, 4)} />
+        <SphereMap query={group.suggested_scene} />
       </div>
 
       {/* Shared tags */}

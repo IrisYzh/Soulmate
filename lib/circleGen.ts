@@ -70,6 +70,69 @@ export function matchCircle(me: UserProfile, others: UserProfile[]): MatchResult
 }
 
 /**
+ * If a group was inserted before the AI call succeeded (or the AI returned
+ * nothing), its `title` / `suggested_scene` / `scene_description` end up empty.
+ * This helper re-runs the AI for that group and updates the row in place.
+ * Returns the fresh AI fields whether or not the DB update succeeded.
+ *
+ * Idempotent: if the group already has all three AI fields filled, it's a no-op.
+ */
+export async function backfillCircleAI(
+  supabase: SupabaseClient,
+  group: {
+    id: string
+    shared_tags: string[]
+    member_ids: string[]
+    title: string | null
+    suggested_scene: string
+    scene_description: string
+  }
+): Promise<{ title: string | null; suggested_scene: string; scene_description: string }> {
+  const current = {
+    title: group.title,
+    suggested_scene: group.suggested_scene,
+    scene_description: group.scene_description,
+  }
+  if (group.title && group.suggested_scene && group.scene_description) {
+    return current
+  }
+
+  // Gather member cities for the AI prompt
+  const { data: rows } = await supabase
+    .from("users")
+    .select("city")
+    .in("id", group.member_ids)
+  const cities = (rows ?? [])
+    .map((r) => r.city as string | null)
+    .filter((c): c is string => Boolean(c))
+
+  const ai = await generateGroupAI(group.shared_tags as LifestyleTag[], cities)
+  if (!ai) {
+    console.warn(`[backfillCircleAI] AI returned null for group ${group.id} — leaving fields as-is`)
+    return current
+  }
+
+  const { error } = await supabase
+    .from("groups")
+    .update({
+      title: ai.title,
+      suggested_scene: ai.suggested_scene,
+      scene_description: ai.scene_description,
+    })
+    .eq("id", group.id)
+  if (error) {
+    console.error(`[backfillCircleAI] update failed for group ${group.id}:`, error)
+    return current
+  }
+
+  return {
+    title: ai.title,
+    suggested_scene: ai.suggested_scene,
+    scene_description: ai.scene_description,
+  }
+}
+
+/**
  * Ensure the user has at least one candidate circle (in member_ids but NOT in
  * joined_ids). If they already have one, this is a no-op. Otherwise it runs
  * the matcher + AI generation + insert.
@@ -85,19 +148,30 @@ export async function ensureCandidateCircle(
   //    Candidate = member of the composition but not yet in joined_ids.
   const { data: candidateRows } = await supabase
     .from("groups")
-    .select("id, member_ids, joined_ids")
+    .select("id, member_ids, joined_ids, shared_tags, title, suggested_scene, scene_description")
     .contains("member_ids", [userId])
     .limit(20)
 
-  const candidates = (candidateRows ?? []) as Pick<
-    { id: string; member_ids: string[]; joined_ids: string[] },
-    "id" | "member_ids" | "joined_ids"
-  >[]
+  type CandidateRow = {
+    id: string
+    member_ids: string[]
+    joined_ids: string[]
+    shared_tags: string[]
+    title: string | null
+    suggested_scene: string
+    scene_description: string
+  }
+  const candidates = (candidateRows ?? []) as CandidateRow[]
 
   const existingCandidate = candidates.find(
     (g) => !(g.joined_ids ?? []).includes(userId)
   )
-  if (existingCandidate) return existingCandidate.id
+  if (existingCandidate) {
+    // Lazy backfill: if the original AI call failed when this group was
+    // created, fill in the missing fields now.
+    await backfillCircleAI(supabase, existingCandidate)
+    return existingCandidate.id
+  }
 
   // 2. No candidate — generate one.
   const { data: me } = await supabase

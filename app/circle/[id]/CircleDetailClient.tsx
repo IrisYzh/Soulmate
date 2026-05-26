@@ -3,10 +3,12 @@
 import { useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import * as Icons from "@/components/sphere/icons"
+import SphereMap from "@/components/sphere/SphereMap"
 import {
-  SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2,
-  SPHERE_PALETTE, SPHERE_SHAPES, sphereFor, tagLabel, groupAccent, hashIndex,
+  SPHERE_CREAM, SPHERE_INK, SPHERE_INK2,
+  SPHERE_PALETTE, SPHERE_SHAPES, sphereFor, tagLabel, groupAccent,
 } from "@/components/sphere/tokens"
 
 interface DetailMember {
@@ -48,11 +50,30 @@ export default function CircleDetailClient({
   sharedTags,
   members,
 }: Props) {
+  const router = useRouter()
   const [descExpanded, setDescExpanded] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [leaveError, setLeaveError] = useState<string | null>(null)
   const descIsLong = (sceneDescription ?? "").length > 110
   const accent = groupAccent(groupId)
   const memberColors = ["kiwi", "pink", "marigold", "ember", "lilac", "babyblue"]
   const top4 = members.slice(0, 4)
+
+  async function handleLeave() {
+    if (leaving) return
+    if (!confirm("Leave this circle? You'll lose access to the chat and details.")) return
+    setLeaving(true)
+    setLeaveError(null)
+    const res = await fetch(`/api/groups/${groupId}/leave`, { method: "POST" })
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}))
+      setLeaveError(json.error ?? "Couldn't leave the circle.")
+      setLeaving(false)
+      return
+    }
+    router.push("/group")
+    router.refresh()
+  }
 
   return (
     <main
@@ -298,7 +319,7 @@ export default function CircleDetailClient({
             </div>
           )}
 
-          <SphereMiniMap seed={hashIndex(groupId, 4)} />
+          <SphereMap query={sceneName} />
         </div>
 
         {/* Shared tags */}
@@ -342,47 +363,48 @@ export default function CircleDetailClient({
           </>
         )}
 
+        {/* Leave circle — destructive action, kept at the very bottom in a
+            quieter red treatment so it doesn't compete with the meet info. */}
+        <div style={{ marginTop: "auto", paddingTop: 16, flexShrink: 0 }}>
+          {leaveError && (
+            <p
+              style={{
+                margin: "0 4px 8px",
+                fontFamily: "var(--font-inter), sans-serif",
+                fontSize: 12,
+                fontWeight: 600,
+                color: "#C2362A",
+              }}
+            >
+              {leaveError}
+            </p>
+          )}
+          <button
+            onClick={handleLeave}
+            disabled={leaving}
+            className="btn-press"
+            style={{
+              width: "100%",
+              height: 44,
+              borderRadius: 999,
+              background: "transparent",
+              border: "1.5px solid #C2362A",
+              color: "#C2362A",
+              fontFamily: "var(--font-inter), sans-serif",
+              fontWeight: 600,
+              fontSize: 13.5,
+              letterSpacing: "-0.005em",
+              cursor: leaving ? "not-allowed" : "pointer",
+              opacity: leaving ? 0.5 : 1,
+            }}
+          >
+            {leaving ? "leaving…" : "leave circle"}
+          </button>
+        </div>
+
       </div>
     </main>
   )
 }
 
-// Mini map — same illustration as the one in ExploreClient.
-function SphereMiniMap({ seed = 0 }: { seed?: number }) {
-  const a = seed % 2 === 0
-  return (
-    <div style={{ width: "100%", height: 96, borderRadius: 12, background: SPHERE_BG, overflow: "hidden", position: "relative" }}>
-      <svg viewBox="0 0 300 96" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-        <rect x={a ? 6 : 190} y={a ? 8 : 12} width={a ? 80 : 96} height={a ? 36 : 44} rx="10" fill="#CADC60" opacity="0.65" />
-        <path
-          d={a
-            ? "M198 70 Q 230 56, 260 70 T 300 76 L 300 96 L 198 96 Z"
-            : "M0 60 Q 28 50, 58 62 T 110 68 L 110 96 L 0 96 Z"}
-          fill="#BFDDF4" opacity="0.7"
-        />
-        <path
-          d={a
-            ? "M-4 56 C 60 60, 110 30, 180 36 S 290 50, 304 48"
-            : "M-4 40 C 70 38, 130 60, 200 56 S 290 38, 304 42"}
-          stroke="#E5DCC9" strokeWidth="9" fill="none" strokeLinecap="round"
-        />
-        <path
-          d={a
-            ? "M-4 56 C 60 60, 110 30, 180 36 S 290 50, 304 48"
-            : "M-4 40 C 70 38, 130 60, 200 56 S 290 38, 304 42"}
-          stroke={SPHERE_CREAM} strokeWidth="3" fill="none" strokeDasharray="6 4"
-        />
-        <line x1={a ? 110 : 170} y1="0" x2={a ? 150 : 130} y2="96" stroke="#E5DCC9" strokeWidth="7" strokeLinecap="round" />
-      </svg>
-      <div style={{ position: "absolute", left: "50%", top: "52%", transform: "translate(-50%, -100%)" }}>
-        <svg viewBox="0 0 24 32" style={{ width: 22, height: 30 }}>
-          <path
-            d="M12 1 C 6 1, 2 5, 2 11 C 2 18, 12 31, 12 31 C 12 31, 22 18, 22 11 C 22 5, 18 1, 12 1 Z"
-            fill={SPHERE_INK} stroke={SPHERE_CREAM} strokeWidth="1.6" strokeLinejoin="round"
-          />
-          <circle cx="12" cy="11" r="3.5" fill={SPHERE_CREAM} />
-        </svg>
-      </div>
-    </div>
-  )
-}
+// (Map placeholder removed — now using <SphereMap> with a real Google Maps embed.)
