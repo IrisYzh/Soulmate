@@ -3,6 +3,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { createServerClient } from "@/lib/supabase/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
+import { signedPhotoUrl } from "@/lib/storage"
 import EditProfileClient from "./EditProfileClient"
 import VibesEditor from "./VibesEditor"
 import SphereHeader from "@/components/sphere/SphereHeader"
@@ -44,12 +45,10 @@ export default async function MePage() {
 
   if (error || !profile) redirect("/upload")
 
-  const [faceResult, spaceResult] = await Promise.all([
-    supabase.storage.from("face-photos").createSignedUrl(profile.face_photo_url, 3600),
-    supabase.storage.from("space-photos").createSignedUrl(profile.space_photo_url, 3600),
+  const [facePhotoUrl, spacePhotoUrl] = await Promise.all([
+    signedPhotoUrl(supabase, "face-photos", profile.face_photo_url, 3600, "me — face"),
+    signedPhotoUrl(supabase, "space-photos", profile.space_photo_url, 3600, "me — space"),
   ])
-  const facePhotoUrl = faceResult.data?.signedUrl ?? null
-  const spacePhotoUrl = spaceResult.data?.signedUrl ?? null
 
   const displayName = deriveDisplayName(profile)
   const handle = deriveHandle(profile, user.email)

@@ -128,6 +128,19 @@ export async function ensureCandidateCircle(
   const sceneDescription = ai?.scene_description ?? ""
   const meetingAt = nextMeetingAt().toISOString()
 
+  // Just-in-time re-check before INSERT to narrow the TOCTOU window between
+  // the candidate check above and the insert below. If a parallel request beat
+  // us to it, reuse that group instead of creating a duplicate.
+  const { data: raceRows } = await supabase
+    .from("groups")
+    .select("id, joined_ids")
+    .contains("member_ids", [userId])
+    .limit(20)
+  const raceWinner = (raceRows ?? []).find(
+    (g) => !((g.joined_ids as string[]) ?? []).includes(userId)
+  )
+  if (raceWinner) return raceWinner.id as string
+
   const { data: inserted, error } = await supabase
     .from("groups")
     .insert({
@@ -146,5 +159,31 @@ export async function ensureCandidateCircle(
     console.error("[ensureCandidateCircle] insert failed:", error)
     return null
   }
+
+  // BUG-02: even with the just-in-time check, two simultaneous requests can
+  // both pass it and both INSERT (Supabase has no transactions over the JS
+  // client and there's no unique constraint on member_ids). Post-INSERT
+  // cleanup: if multiple candidate circles now exist for this user, keep the
+  // oldest and delete the rest. Returns the surviving id.
+  const { data: postRows } = await supabase
+    .from("groups")
+    .select("id, joined_ids, created_at")
+    .contains("member_ids", [userId])
+  const stillCandidates = ((postRows ?? []) as {
+    id: string; joined_ids: string[]; created_at: string
+  }[]).filter((g) => !(g.joined_ids ?? []).includes(userId))
+
+  if (stillCandidates.length > 1) {
+    stillCandidates.sort((a, b) => a.created_at.localeCompare(b.created_at))
+    const keep = stillCandidates[0]
+    const toDelete = stillCandidates.slice(1).map((g) => g.id)
+    console.warn(
+      `[ensureCandidateCircle] race created ${stillCandidates.length} duplicate ` +
+      `candidates for user ${userId}; keeping ${keep.id}, deleting ${toDelete.length} extra(s).`
+    )
+    await supabase.from("groups").delete().in("id", toDelete)
+    return keep.id
+  }
+
   return inserted.id as string
 }

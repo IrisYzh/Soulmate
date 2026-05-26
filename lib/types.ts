@@ -59,12 +59,13 @@ export type LifestyleTag =
   | "pet-parent"
   | "lgbtq+"
 
-// Shape returned by /api/generate-profile
+// Shape returned by /api/generate-profile.
+// NOTE: signed Supabase URLs are intentionally NOT returned to the client.
+// They're only used server-side to call GPT-4o. The client should display the
+// user's locally-selected file preview (URL.createObjectURL) instead.
 export interface GenerateProfileResponse {
   profile: string
   predefined_tags: LifestyleTag[]
-  facePhotoUrl: string
-  spacePhotoUrl: string
 }
 
 // Shape returned by /api/generate-group

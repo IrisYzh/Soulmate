@@ -454,9 +454,11 @@ function ConfirmStep({
   saving: boolean
   error: string | null
 }) {
-  // Show ai photos via the signed URLs returned by /api/generate-profile.
-  const faceSrc = facePreview ?? ai.facePhotoUrl
-  const spaceSrc = spacePreview ?? ai.spacePhotoUrl
+  // Render the locally-selected file previews. Signed Supabase URLs are no
+  // longer returned in the API response (see BUG-03 fix), so we rely on the
+  // URL.createObjectURL preview captured at upload time.
+  const faceSrc = facePreview ?? ""
+  const spaceSrc = spacePreview ?? ""
 
   function toggleTag(t: LifestyleTag) {
     if (selectedTags.includes(t)) {
@@ -860,15 +862,17 @@ function SpherePhotoTile({
           position: "relative",
         }}
       >
-        <Image
-          src={src}
-          alt={label}
-          fill
-          sizes="50vw"
-          className="object-cover"
-          style={{ objectPosition: "center 25%" }}
-          draggable={false}
-        />
+        {src ? (
+          <Image
+            src={src}
+            alt={label}
+            fill
+            sizes="50vw"
+            className="object-cover"
+            style={{ objectPosition: "center 25%" }}
+            draggable={false}
+          />
+        ) : null}
       </div>
       <div
         style={{

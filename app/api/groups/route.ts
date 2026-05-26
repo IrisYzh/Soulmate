@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@/lib/supabase/server"
+import { signedPhotoUrl } from "@/lib/storage"
 
 export async function GET(request: NextRequest) {
   const id = request.nextUrl.searchParams.get("id")
@@ -35,9 +36,13 @@ export async function GET(request: NextRequest) {
 
     membersWithUrls = await Promise.all(
       (members ?? []).map(async (m) => {
-        const { data: urlData } = await supabase.storage
-          .from("face-photos")
-          .createSignedUrl(m.face_photo_url, 3600)
+        const signedUrl = await signedPhotoUrl(
+          supabase,
+          "face-photos",
+          m.face_photo_url,
+          3600,
+          `group ${id} — member ${m.id}`
+        )
         const facePath = m.face_photo_url ?? ""
         const name: string =
           (m.display_name as string | null) ??
@@ -48,7 +53,7 @@ export async function GET(request: NextRequest) {
         return {
           id: m.id,
           name,
-          signedUrl: urlData?.signedUrl ?? null,
+          signedUrl,
         }
       })
     )

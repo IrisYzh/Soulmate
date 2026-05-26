@@ -1,6 +1,7 @@
 import { createServerClient } from "@/lib/supabase/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { ensureCandidateCircle } from "@/lib/circleGen"
+import { signedPhotoUrl } from "@/lib/storage"
 import type { UserProfile } from "@/lib/types"
 import ExploreClient from "./ExploreClient"
 
@@ -22,10 +23,13 @@ export default async function BrowsePage() {
       .maybeSingle()
     currentUserTags = myProfile?.lifestyle_tags ?? []
     if (myProfile?.face_photo_url) {
-      const { data: av } = await supabase.storage
-        .from("face-photos")
-        .createSignedUrl(myProfile.face_photo_url, 3600)
-      currentUserAvatarUrl = av?.signedUrl ?? null
+      currentUserAvatarUrl = await signedPhotoUrl(
+        supabase,
+        "face-photos",
+        myProfile.face_photo_url,
+        3600,
+        "browse — current user"
+      )
     }
 
     // Lazy-bootstrap: make sure the user has at least one candidate circle to
@@ -45,7 +49,12 @@ export default async function BrowsePage() {
   if (currentUser) query = query.neq("id", currentUser.id)
 
   const { data, error } = await query
-  if (error) console.error("[browse] Supabase error:", error)
+  if (error) {
+    // BUG-04 fix: don't silently fall back to "empty state" when the DB is
+    // unreachable — render an explicit error so the failure is visible.
+    console.error("[browse] users query failed:", error)
+    return <BrowseError message={error.message} />
+  }
 
   let users = (data ?? []) as UserProfile[]
 
@@ -59,10 +68,14 @@ export default async function BrowsePage() {
   // Generate signed face-photo URLs for filtered users
   const usersWithUrls = await Promise.all(
     users.map(async (user) => {
-      const { data: urlData } = await supabase.storage
-        .from("face-photos")
-        .createSignedUrl(user.face_photo_url, 3600)
-      return { ...user, signedFaceUrl: urlData?.signedUrl ?? null }
+      const signedFaceUrl = await signedPhotoUrl(
+        supabase,
+        "face-photos",
+        user.face_photo_url,
+        3600,
+        `browse — user ${user.id}`
+      )
+      return { ...user, signedFaceUrl }
     })
   )
 
@@ -106,12 +119,16 @@ export default async function BrowsePage() {
           memberIds.slice(0, 4).map(async (memberId: string) => {
             const member = allUsersMap.get(memberId)
             if (!member?.face_photo_url) return null
-            const { data: urlData } = await supabase.storage
-              .from("face-photos")
-              .createSignedUrl(member.face_photo_url, 3600)
+            const signedUrl = await signedPhotoUrl(
+              supabase,
+              "face-photos",
+              member.face_photo_url,
+              3600,
+              `browse — candidate group member ${memberId}`
+            )
             return {
               id: memberId,
-              signedUrl: urlData?.signedUrl ?? null,
+              signedUrl,
               name:
                 member.display_name ??
                 member.face_photo_url.match(/^demo\/([^-]+)-face/)?.[1] ??
@@ -132,5 +149,61 @@ export default async function BrowsePage() {
       groups={groupsWithUrls as Parameters<typeof ExploreClient>[0]["groups"]}
       joinedGroups={joinedGroups}
     />
+  )
+}
+
+// Rendered when the users query fails — distinguishes a real DB error from
+// the legitimate "no profiles yet" empty state.
+function BrowseError({ message }: { message: string }) {
+  return (
+    <main
+      style={{
+        minHeight: "calc(100dvh - 80px)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        padding: "0 24px",
+        background: "var(--bone)",
+      }}
+    >
+      <div style={{ maxWidth: 360, textAlign: "center" }}>
+        <div
+          style={{
+            fontFamily: "var(--font-fraunces), Georgia, serif",
+            fontStyle: "italic",
+            fontWeight: 700,
+            fontSize: 24,
+            color: "var(--ink)",
+            letterSpacing: "-0.02em",
+            marginBottom: 10,
+          }}
+        >
+          something&rsquo;s off.
+        </div>
+        <p
+          style={{
+            margin: "0 0 16px",
+            fontFamily: "var(--font-inter), sans-serif",
+            fontSize: 13,
+            color: "var(--ink-2)",
+            lineHeight: 1.55,
+          }}
+        >
+          We couldn&rsquo;t load profiles right now. The database might be unreachable.
+        </p>
+        <code
+          style={{
+            display: "inline-block",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+            fontSize: 11,
+            color: "#C2362A",
+            background: "rgba(194,54,42,0.08)",
+            padding: "6px 10px",
+            borderRadius: 8,
+            wordBreak: "break-word",
+          }}
+        >
+          {message}
+        </code>
+      </div>
+    </main>
   )
 }

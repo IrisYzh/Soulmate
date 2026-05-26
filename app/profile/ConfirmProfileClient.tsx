@@ -10,9 +10,15 @@ type Stage = "loading" | "ready" | "saving" | "error"
 interface Props {
   facePhotoPath: string
   spacePhotoPath: string
+  // Signed URLs are generated server-side and passed as props rather than
+  // returned in the /api/generate-profile response (see BUG-03 fix).
+  facePhotoUrl: string
+  spacePhotoUrl: string
 }
 
-export default function ConfirmProfileClient({ facePhotoPath, spacePhotoPath }: Props) {
+export default function ConfirmProfileClient({
+  facePhotoPath, spacePhotoPath, facePhotoUrl, spacePhotoUrl,
+}: Props) {
   const router = useRouter()
   const [stage, setStage] = useState<Stage>("loading")
   const [data, setData] = useState<GenerateProfileResponse | null>(null)
@@ -106,7 +112,7 @@ export default function ConfirmProfileClient({ facePhotoPath, spacePhotoPath }: 
       <div className="grid grid-cols-2 gap-3">
         <div className="relative rounded-2xl overflow-hidden h-44"
           style={{ border: "1px solid rgba(0,0,0,0.07)", boxShadow: "0 4px 12px rgba(0,0,0,0.06)" }}>
-          <Image src={data!.facePhotoUrl} alt="Your face photo" fill className="object-cover" />
+          <Image src={facePhotoUrl} alt="Your face photo" fill className="object-cover" />
           <div style={{
             position: "absolute", bottom: "8px", left: "8px",
             fontSize: "10px", fontWeight: 700, letterSpacing: "0.08em",
@@ -117,7 +123,7 @@ export default function ConfirmProfileClient({ facePhotoPath, spacePhotoPath }: 
         </div>
         <div className="relative rounded-2xl overflow-hidden h-44"
           style={{ border: "1px solid rgba(0,0,0,0.07)", boxShadow: "0 4px 12px rgba(0,0,0,0.06)" }}>
-          <Image src={data!.spacePhotoUrl} alt="Your space photo" fill className="object-cover" />
+          <Image src={spacePhotoUrl} alt="Your space photo" fill className="object-cover" />
           <div style={{
             position: "absolute", bottom: "8px", left: "8px",
             fontSize: "10px", fontWeight: 700, letterSpacing: "0.08em",

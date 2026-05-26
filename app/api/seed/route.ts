@@ -1,10 +1,33 @@
 // POST /api/seed
 // Seeds 6 demo users with placeholder photos so the browse grid is never empty.
-// Idempotent: skips users whose face photo path already exists in Storage.
-// Call once after setting up the database: fetch /api/seed (POST) from the browser or curl.
+// DB-first idempotent: existing users get UPDATEd, new users get INSERTed.
+//
+// AUTH: gated by an ADMIN_SEED_TOKEN env var. Callers must pass it as either
+//   - `Authorization: Bearer <token>` header, or
+//   - `x-seed-token: <token>` header.
+// In development, if ADMIN_SEED_TOKEN is unset, the guard is skipped (with a
+// loud warning) so the demo flow still works locally.
 
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@/lib/supabase/server"
+
+function isAuthorized(request: NextRequest): boolean {
+  const expected = process.env.ADMIN_SEED_TOKEN?.trim()
+  if (!expected) {
+    if (process.env.NODE_ENV === "production") {
+      // In production we hard-fail when the token isn't configured.
+      return false
+    }
+    console.warn(
+      "[seed] ADMIN_SEED_TOKEN not set — allowing request in dev. " +
+      "Set ADMIN_SEED_TOKEN in .env.local before deploying."
+    )
+    return true
+  }
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim()
+  const header = request.headers.get("x-seed-token")?.trim()
+  return bearer === expected || header === expected
+}
 
 const DEMO_USERS = [
   {
@@ -88,7 +111,13 @@ async function fetchImageBytes(url: string): Promise<Uint8Array> {
   return new Uint8Array(buf)
 }
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json(
+      { error: "Unauthorized. Pass ADMIN_SEED_TOKEN as Bearer auth or x-seed-token header." },
+      { status: 401 }
+    )
+  }
   try {
     const supabase = createServerClient()
     const inserted: { name: string; userId: string }[] = []

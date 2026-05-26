@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
+import { signedPhotoUrl } from "@/lib/storage"
 
 export async function GET(request: NextRequest) {
   const groupId = request.nextUrl.searchParams.get("groupId")
@@ -48,10 +49,8 @@ export async function GET(request: NextRequest) {
   const signedUrls: Record<string, string> = {}
   await Promise.all(
     distinctPaths.map(async (path) => {
-      const { data: urlData } = await supabase.storage
-        .from("face-photos")
-        .createSignedUrl(path, 3600)
-      if (urlData?.signedUrl) signedUrls[path] = urlData.signedUrl
+      const url = await signedPhotoUrl(supabase, "face-photos", path, 3600, "messages — sender avatar")
+      if (url) signedUrls[path] = url
     })
   )
 

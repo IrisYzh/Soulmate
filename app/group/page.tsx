@@ -8,6 +8,7 @@ import { createServerClient } from "@/lib/supabase/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { redirect } from "next/navigation"
 import type { Group, UserProfile } from "@/lib/types"
+import { signedPhotoUrl } from "@/lib/storage"
 import GroupLobbyClient from "./GroupLobbyClient"
 
 export const revalidate = 0
@@ -36,10 +37,7 @@ export default async function GroupPage() {
 
   let myAvatarUrl: string | null = null
   if (me?.face_photo_url) {
-    const { data: av } = await supabase.storage
-      .from("face-photos")
-      .createSignedUrl(me.face_photo_url, 3600)
-    myAvatarUrl = av?.signedUrl ?? null
+    myAvatarUrl = await signedPhotoUrl(supabase, "face-photos", me.face_photo_url, 3600, "group lobby — me")
   }
 
   // If the user has no joined circles yet, show the empty state.
@@ -66,9 +64,13 @@ export default async function GroupPage() {
         (g.member_ids ?? []).slice(0, 4).map(async (mid) => {
           const m = userMap.get(mid)
           if (!m) return null
-          const { data: urlData } = await supabase.storage
-            .from("face-photos")
-            .createSignedUrl(m.face_photo_url as string, 3600)
+          const signedUrl = await signedPhotoUrl(
+            supabase,
+            "face-photos",
+            m.face_photo_url as string,
+            3600,
+            `group lobby — member ${mid}`
+          )
           const name =
             (m.display_name as string | null) ??
             ((m.face_photo_url as string).startsWith("demo/")
@@ -78,7 +80,7 @@ export default async function GroupPage() {
           return {
             id: mid,
             name,
-            signedUrl: urlData?.signedUrl ?? null,
+            signedUrl,
             isMe: mid === user.id,
           }
         })

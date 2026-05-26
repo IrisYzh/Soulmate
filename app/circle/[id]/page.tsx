@@ -7,6 +7,7 @@
 import { notFound, redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
+import { signedPhotoUrl } from "@/lib/storage"
 import type { Group } from "@/lib/types"
 import CircleDetailClient from "./CircleDetailClient"
 
@@ -44,9 +45,13 @@ export default async function CircleDetailPage({
 
   const members = await Promise.all(
     (memberRows ?? []).map(async (m) => {
-      const { data: urlData } = await supabase.storage
-        .from("face-photos")
-        .createSignedUrl(m.face_photo_url, 3600)
+      const signedUrl = await signedPhotoUrl(
+        supabase,
+        "face-photos",
+        m.face_photo_url,
+        3600,
+        `circle ${id} — member ${m.id}`
+      )
       const name =
         (m.display_name as string | null) ??
         (m.face_photo_url.startsWith("demo/")
@@ -57,7 +62,7 @@ export default async function CircleDetailPage({
         id: m.id as string,
         name,
         city: (m.city as string | null) ?? null,
-        signedUrl: urlData?.signedUrl ?? null,
+        signedUrl,
         isMe: m.id === user.id,
       }
     })

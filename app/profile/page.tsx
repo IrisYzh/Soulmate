@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import Image from "next/image"
 import Link from "next/link"
 import { createServerClient } from "@/lib/supabase/server"
+import { signedPhotoUrl } from "@/lib/storage"
 import ConfirmProfileClient from "./ConfirmProfileClient"
 import type { UserProfile } from "@/lib/types"
 
@@ -44,6 +45,16 @@ export default async function ProfilePage({
 
   // ── Confirmation mode ─────────────────────────────────────
   if (facePhotoPath && spacePhotoPath) {
+    // Generate signed URLs server-side and pass as props — they no longer
+    // ride along in the /api/generate-profile JSON response (BUG-03).
+    const supabase = createServerClient()
+    const [facePhotoUrlOrNull, spacePhotoUrlOrNull] = await Promise.all([
+      signedPhotoUrl(supabase, "face-photos", facePhotoPath, 3600, "profile confirm — face"),
+      signedPhotoUrl(supabase, "space-photos", spacePhotoPath, 3600, "profile confirm — space"),
+    ])
+    const facePhotoUrl = facePhotoUrlOrNull ?? ""
+    const spacePhotoUrl = spacePhotoUrlOrNull ?? ""
+
     return (
       <main className="min-h-screen px-5 py-12 native-scroll">
         <div className="w-full max-w-md mx-auto">
@@ -58,7 +69,12 @@ export default async function ProfilePage({
           <p className="text-sm mb-8" style={{ color: "#9EAAB8" }}>
             Here&apos;s what we see. Confirm to save and find your group.
           </p>
-          <ConfirmProfileClient facePhotoPath={facePhotoPath} spacePhotoPath={spacePhotoPath} />
+          <ConfirmProfileClient
+            facePhotoPath={facePhotoPath}
+            spacePhotoPath={spacePhotoPath}
+            facePhotoUrl={facePhotoUrl}
+            spacePhotoUrl={spacePhotoUrl}
+          />
         </div>
       </main>
     )
@@ -77,11 +93,13 @@ export default async function ProfilePage({
 
     if (error || !user) redirect("/browse")
 
-    const { data: faceResult } = await supabase.storage
-      .from("face-photos")
-      .createSignedUrl(user.face_photo_url, 3600)
-
-    const facePhotoUrl = faceResult?.signedUrl ?? null
+    const facePhotoUrl = await signedPhotoUrl(
+      supabase,
+      "face-photos",
+      user.face_photo_url,
+      3600,
+      `profile view — user ${id}`
+    )
     const displayName = getDisplayName(user)
 
     return (
