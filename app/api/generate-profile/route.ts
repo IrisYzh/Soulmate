@@ -15,11 +15,13 @@ import { NextRequest, NextResponse } from "next/server"
 import OpenAI from "openai"
 import { createServerClient } from "@/lib/supabase/server"
 import type { LifestyleTag } from "@/lib/types"
+import { antonymPromptHint, dedupeAntonyms } from "@/lib/tagRules"
 
 const PREDEFINED_TAGS: LifestyleTag[] = [
-  "artistic", "minimalist", "outdoorsy", "cozy", "social",
-  "intellectual", "adventurous", "homebody", "foodie", "fitness",
-  "music-lover", "pet-parent", "night-owl", "early-bird", "traveler",
+  "artistic", "foodie", "music-lover", "gamer", "anime",
+  "bookworm", "crafting", "coffee-lover", "traveler", "outdoorsy",
+  "fitness", "homebody", "vegetarian",
+  "pet-parent", "lgbtq+",
 ]
 
 function stripMarkdownFences(text: string): string {
@@ -32,7 +34,6 @@ function stripMarkdownFences(text: string): string {
 interface GPT4oResult {
   profile: string
   predefined_tags: LifestyleTag[]
-  custom_tags: string[]
 }
 
 async function callGPT4o(
@@ -63,13 +64,14 @@ async function callGPT4o(
           {
             type: "text",
             text:
-              `Look at these two photos — a person's face and their living space — and write a dating app self-introduction for them.\n\n` +
+              `Look at these two photos and write a dating app self-introduction for the person they show.\n\n` +
+              `Photo 1 ("you") shows the user — could be a portrait, OR them doing something they love (cooking, climbing, painting, gaming, anywhere they're in their element). Read their look + activity + setting for clues about personality and interests.\n\n` +
+              `Photo 2 ("your world") shows a place that captures their vibe — could be their bedroom or living space, a favourite café, a trail, a workshop, an outdoor spot. Read the props, light, and arrangement for clues about taste and lifestyle.\n\n` +
               `Return this exact JSON shape:\n` +
-              `{ "profile": string, "predefined_tags": string[], "custom_tags": string[] }\n\n` +
-              `profile: 2-3 sentences written as if the person is introducing themselves. Use "I" and "my". Be warm, playful, and conversational — like a real person, not an analyst. Feel free to include 1-2 relevant emojis. Cover personality, hobbies, or what they enjoy.\n\n` +
-              `predefined_tags: choose 2-3 items from this exact list: ${PREDEFINED_TAGS.join(", ")}.\n\n` +
-              `custom_tags: create 1-2 short, unique tags (1-3 words each) that capture something specific and fun about this person that the predefined list doesn't cover. For example: "plant parent", "vinyl collector", "weekend chef".\n\n` +
-              `Only return these three keys. No other text.` +
+              `{ "profile": string, "predefined_tags": string[] }\n\n` +
+              `profile: 2-3 sentences written as if the person is introducing themselves. Use "I" and "my". Be warm, playful, and conversational — like a real person, not an analyst. Feel free to include 1-2 relevant emojis. Cover what they care about, how they spend their time, or the kind of person they are.\n\n` +
+              `predefined_tags: choose 3-5 items from this exact list (no other values allowed): ${PREDEFINED_TAGS.join(", ")}. Pick the ones that best capture this person's vibe based on what you see in BOTH photos. ${antonymPromptHint()}\n\n` +
+              `Only return these two keys. No other text.` +
               retryAddendum,
           },
         ],
@@ -90,32 +92,29 @@ async function callGPT4o(
 
   const p = parsed as Record<string, unknown>
 
-  // Validate required shape
   if (
     typeof p.profile !== "string" || !p.profile ||
-    !Array.isArray(p.predefined_tags) || p.predefined_tags.length === 0 ||
-    !Array.isArray(p.custom_tags)
+    !Array.isArray(p.predefined_tags) || p.predefined_tags.length === 0
   ) {
     if (!retry) return callGPT4o(openai, facePhotoUrl, spacePhotoUrl, true)
     throw new Error("GPT-4o response missing required fields.")
   }
 
-  // Filter predefined tags to only allowed values
-  const validPredefined = (p.predefined_tags as string[]).filter(
-    (t): t is LifestyleTag => PREDEFINED_TAGS.includes(t as LifestyleTag)
+  // Filter predefined tags to only allowed values, dedupe, drop conflicting
+  // antonyms (e.g. homebody + outdoorsy), then cap at 6.
+  const deduped = Array.from(
+    new Set(
+      (p.predefined_tags as string[]).filter(
+        (t): t is LifestyleTag => PREDEFINED_TAGS.includes(t as LifestyleTag)
+      )
+    )
   )
-  if (validPredefined.length === 0) validPredefined.push("social")
-
-  // Sanitise custom tags: strings only, max 3 words each, max 2 tags
-  const validCustom = (p.custom_tags as unknown[])
-    .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
-    .map((t) => t.trim().toLowerCase())
-    .slice(0, 2)
+  const validPredefined = dedupeAntonyms(deduped).slice(0, 6)
+  if (validPredefined.length === 0) validPredefined.push("foodie")
 
   return {
     profile: p.profile as string,
     predefined_tags: validPredefined,
-    custom_tags: validCustom,
   }
 }
 
@@ -162,7 +161,7 @@ export async function POST(request: NextRequest) {
     const spacePhotoUrl = spaceUrlResult.data.signedUrl
 
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-    const { profile, predefined_tags, custom_tags } = await callGPT4o(
+    const { profile, predefined_tags } = await callGPT4o(
       openai,
       facePhotoUrl,
       spacePhotoUrl
@@ -171,7 +170,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       profile,
       predefined_tags,
-      custom_tags,
       facePhotoUrl,
       spacePhotoUrl,
     })

@@ -1,22 +1,25 @@
 import type { Metadata } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
+import { Fraunces, Inter } from "next/font/google"
 import "./globals.css"
 import BottomNav from "@/components/BottomNav"
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  style: ["normal", "italic"],
 })
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 })
 
 export const metadata: Metadata = {
   title: "Soulmate AI",
   description:
-    "AI-powered profile generation and lifestyle matching. Upload two photos and let GPT-4o find your people.",
+    "Two photos. One soul. AI reads your vibe and finds the circle you belong in.",
 }
 
 export default function RootLayout({
@@ -26,7 +29,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased pb-16`}>
+      <body className={`${fraunces.variable} ${inter.variable} antialiased pb-20`}>
         {children}
         <BottomNav />
       </body>
