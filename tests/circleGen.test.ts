@@ -96,14 +96,15 @@ describe("matchCircle", () => {
     expect(result!.sharedTags.sort()).toEqual(["bookworm", "foodie"])
   })
 
-  it("caps the circle at 5 members (me + 4 others)", () => {
+  it("includes every matching user (no member cap)", () => {
     const me = mkUser("me", ["foodie", "bookworm"])
     const others = Array.from({ length: 8 }, (_, i) =>
       mkUser(`u${i}`, ["foodie", "bookworm"])
     )
     const result = matchCircle(me, others)
     expect(result).not.toBeNull()
-    expect(result!.members.length).toBe(5)
+    // me + 8 others = 9 — no slice, no cap.
+    expect(result!.members.length).toBe(9)
     expect(result!.members[0].id).toBe("me")
   })
 

@@ -65,7 +65,8 @@ export function matchCircle(me: UserProfile, others: UserProfile[]): MatchResult
 
   return {
     sharedTags: [...bestPick.subset].sort() as LifestyleTag[],
-    members: [me, ...bestPick.matches.slice(0, 4)],
+    // No cap on circle size — let every matching user in.
+    members: [me, ...bestPick.matches],
   }
 }
 
@@ -192,6 +193,41 @@ export async function ensureCandidateCircle(
   const match = matchCircle(me, others)
   if (!match) return null
 
+  // ── Reuse pass ──────────────────────────────────────────────
+  // Before creating a brand-new circle, look for an EXISTING circle with the
+  // exact same shared_tags this user isn't already in. If found, add the user
+  // to that circle's member_ids instead of inserting a near-duplicate.
+  //
+  // Previously every new user triggered a fresh INSERT, which is why a
+  // handful of "anchor" users ended up appearing in 7–8 nearly-identical
+  // circles. The reuse pass collapses those into stable shared circles.
+  const { data: candidatesForReuse } = await supabase
+    .from("groups")
+    .select("id, member_ids, shared_tags")
+    .contains("shared_tags", match.sharedTags)
+    .limit(50)
+
+  const reusable = (candidatesForReuse ?? []).find((g) => {
+    const tags = (g.shared_tags as string[]) ?? []
+    const members = (g.member_ids as string[]) ?? []
+    const sameTags =
+      tags.length === match.sharedTags.length &&
+      match.sharedTags.every((t) => tags.includes(t))
+    const notMember = !members.includes(userId)
+    return sameTags && notMember
+  })
+
+  if (reusable) {
+    const newMembers = [...(reusable.member_ids as string[]), userId]
+    const { error: updateErr } = await supabase
+      .from("groups")
+      .update({ member_ids: newMembers })
+      .eq("id", reusable.id)
+    if (!updateErr) return reusable.id as string
+    console.error("[ensureCandidateCircle] reuse-update failed, falling through to INSERT:", updateErr)
+  }
+
+  // ── Create new circle ───────────────────────────────────────
   const cities = match.members
     .map((m) => m.city)
     .filter((c): c is string => Boolean(c))

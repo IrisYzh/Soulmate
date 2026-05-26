@@ -374,10 +374,6 @@ function SpherePeopleCard({
             lineHeight: 1.45,
             color: SPHERE_INK,
             fontWeight: 500,
-            display: "-webkit-box",
-            WebkitLineClamp: 3,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
           }}
         >
           {user.ai_profile}
