@@ -2,7 +2,7 @@
 
 Soulmate AI is a dating app that replaces manual profile setup with AI-powered photo analysis. Upload two photos and let the AI describe who you are. Then meet a small group of people who share your lifestyle aesthetic in a real-world scene that suits you all — saving you time and reducing the frustration of writing a profile from scratch.
 
-**Live demo:** https://soulmate-irisyang2002-7629-irisyang2002-7629s-projects.vercel.app/
+**Live demo:** [soulmate-neon.vercel.app](https://soulmate-neon.vercel.app/)
 
 ---
 
