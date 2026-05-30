@@ -65,7 +65,71 @@ export function matchCircle(me: UserProfile, others: UserProfile[]): MatchResult
 
   return {
     sharedTags: [...bestPick.subset].sort() as LifestyleTag[],
-    members: [me, ...bestPick.matches.slice(0, 4)],
+    // No cap on circle size — let every matching user in.
+    members: [me, ...bestPick.matches],
+  }
+}
+
+/**
+ * If a group was inserted before the AI call succeeded (or the AI returned
+ * nothing), its `title` / `suggested_scene` / `scene_description` end up empty.
+ * This helper re-runs the AI for that group and updates the row in place.
+ * Returns the fresh AI fields whether or not the DB update succeeded.
+ *
+ * Idempotent: if the group already has all three AI fields filled, it's a no-op.
+ */
+export async function backfillCircleAI(
+  supabase: SupabaseClient,
+  group: {
+    id: string
+    shared_tags: string[]
+    member_ids: string[]
+    title: string | null
+    suggested_scene: string
+    scene_description: string
+  }
+): Promise<{ title: string | null; suggested_scene: string; scene_description: string }> {
+  const current = {
+    title: group.title,
+    suggested_scene: group.suggested_scene,
+    scene_description: group.scene_description,
+  }
+  if (group.title && group.suggested_scene && group.scene_description) {
+    return current
+  }
+
+  // Gather member cities for the AI prompt
+  const { data: rows } = await supabase
+    .from("users")
+    .select("city")
+    .in("id", group.member_ids)
+  const cities = (rows ?? [])
+    .map((r) => r.city as string | null)
+    .filter((c): c is string => Boolean(c))
+
+  const ai = await generateGroupAI(group.shared_tags as LifestyleTag[], cities)
+  if (!ai) {
+    console.warn(`[backfillCircleAI] AI returned null for group ${group.id} — leaving fields as-is`)
+    return current
+  }
+
+  const { error } = await supabase
+    .from("groups")
+    .update({
+      title: ai.title,
+      suggested_scene: ai.suggested_scene,
+      scene_description: ai.scene_description,
+    })
+    .eq("id", group.id)
+  if (error) {
+    console.error(`[backfillCircleAI] update failed for group ${group.id}:`, error)
+    return current
+  }
+
+  return {
+    title: ai.title,
+    suggested_scene: ai.suggested_scene,
+    scene_description: ai.scene_description,
   }
 }
 
@@ -85,19 +149,30 @@ export async function ensureCandidateCircle(
   //    Candidate = member of the composition but not yet in joined_ids.
   const { data: candidateRows } = await supabase
     .from("groups")
-    .select("id, member_ids, joined_ids")
+    .select("id, member_ids, joined_ids, shared_tags, title, suggested_scene, scene_description")
     .contains("member_ids", [userId])
     .limit(20)
 
-  const candidates = (candidateRows ?? []) as Pick<
-    { id: string; member_ids: string[]; joined_ids: string[] },
-    "id" | "member_ids" | "joined_ids"
-  >[]
+  type CandidateRow = {
+    id: string
+    member_ids: string[]
+    joined_ids: string[]
+    shared_tags: string[]
+    title: string | null
+    suggested_scene: string
+    scene_description: string
+  }
+  const candidates = (candidateRows ?? []) as CandidateRow[]
 
   const existingCandidate = candidates.find(
     (g) => !(g.joined_ids ?? []).includes(userId)
   )
-  if (existingCandidate) return existingCandidate.id
+  if (existingCandidate) {
+    // Lazy backfill: if the original AI call failed when this group was
+    // created, fill in the missing fields now.
+    await backfillCircleAI(supabase, existingCandidate)
+    return existingCandidate.id
+  }
 
   // 2. No candidate — generate one.
   const { data: me } = await supabase
@@ -118,6 +193,41 @@ export async function ensureCandidateCircle(
   const match = matchCircle(me, others)
   if (!match) return null
 
+  // ── Reuse pass ──────────────────────────────────────────────
+  // Before creating a brand-new circle, look for an EXISTING circle with the
+  // exact same shared_tags this user isn't already in. If found, add the user
+  // to that circle's member_ids instead of inserting a near-duplicate.
+  //
+  // Previously every new user triggered a fresh INSERT, which is why a
+  // handful of "anchor" users ended up appearing in 7–8 nearly-identical
+  // circles. The reuse pass collapses those into stable shared circles.
+  const { data: candidatesForReuse } = await supabase
+    .from("groups")
+    .select("id, member_ids, shared_tags")
+    .contains("shared_tags", match.sharedTags)
+    .limit(50)
+
+  const reusable = (candidatesForReuse ?? []).find((g) => {
+    const tags = (g.shared_tags as string[]) ?? []
+    const members = (g.member_ids as string[]) ?? []
+    const sameTags =
+      tags.length === match.sharedTags.length &&
+      match.sharedTags.every((t) => tags.includes(t))
+    const notMember = !members.includes(userId)
+    return sameTags && notMember
+  })
+
+  if (reusable) {
+    const newMembers = [...(reusable.member_ids as string[]), userId]
+    const { error: updateErr } = await supabase
+      .from("groups")
+      .update({ member_ids: newMembers })
+      .eq("id", reusable.id)
+    if (!updateErr) return reusable.id as string
+    console.error("[ensureCandidateCircle] reuse-update failed, falling through to INSERT:", updateErr)
+  }
+
+  // ── Create new circle ───────────────────────────────────────
   const cities = match.members
     .map((m) => m.city)
     .filter((c): c is string => Boolean(c))
@@ -186,4 +296,97 @@ export async function ensureCandidateCircle(
   }
 
   return inserted.id as string
+}
+
+/**
+ * Eagerly create any new circles that this user enables.
+ *
+ * When a user finishes onboarding (or updates their vibes), some sets of
+ * shared tags may have just crossed the 3-member threshold. Walk every 1–3
+ * subset of the user's tags; if at least MIN_CIRCLE_SIZE users (including
+ * this one) carry the full subset AND no existing circle has exactly those
+ * shared_tags, insert a new circle with all those users in member_ids.
+ *
+ * AI title / scene fields are left blank — `backfillCircleAI` will fill them
+ * the first time someone views the circle, so this call stays fast.
+ */
+export async function discoverNewCircles(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<string[]> {
+  const { data: me } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", userId)
+    .eq("is_confirmed", true)
+    .single<UserProfile>()
+  if (!me || me.lifestyle_tags.length === 0) return []
+
+  const { data: othersRaw } = await supabase
+    .from("users")
+    .select("*")
+    .eq("is_confirmed", true)
+    .neq("id", userId)
+  const others = (othersRaw ?? []) as UserProfile[]
+
+  // Snapshot existing circles' shared_tags so we don't insert a duplicate.
+  // Normalise both sides by sorting + joining so order doesn't trip us up.
+  const { data: existingGroups } = await supabase
+    .from("groups")
+    .select("shared_tags")
+  const tagKey = (tags: string[]) => [...tags].sort().join("|")
+  const existingTagKeys = new Set(
+    (existingGroups ?? []).map((g) => tagKey((g.shared_tags as string[]) ?? []))
+  )
+
+  const pool = [me, ...others]
+  const createdIds: string[] = []
+
+  for (const size of [3, 2, 1]) {
+    if (size > me.lifestyle_tags.length) continue
+    for (const subset of subsetsOfSize(me.lifestyle_tags, size)) {
+      const key = tagKey(subset)
+      if (existingTagKeys.has(key)) continue
+
+      const matching = pool.filter((u) =>
+        subset.every((t) => u.lifestyle_tags.includes(t))
+      )
+      if (matching.length < MIN_CIRCLE_SIZE) continue
+
+      const sortedSubset = [...subset].sort()
+      const { data: inserted, error } = await supabase
+        .from("groups")
+        .insert({
+          member_ids: matching.map((u) => u.id),
+          joined_ids: [],
+          shared_tags: sortedSubset,
+          title: null,
+          suggested_scene: "",
+          scene_description: "",
+          meeting_at: nextMeetingAt().toISOString(),
+        })
+        .select("id")
+        .single()
+
+      if (error || !inserted) {
+        console.error(
+          `[discoverNewCircles] insert failed for tags ${sortedSubset.join(",")}:`,
+          error
+        )
+        continue
+      }
+      createdIds.push(inserted.id as string)
+      // Track the new key so a later subset in the same loop doesn't
+      // re-insert the same circle (shouldn't happen with distinct subsets,
+      // but cheap insurance).
+      existingTagKeys.add(key)
+    }
+  }
+
+  if (createdIds.length > 0) {
+    console.log(
+      `[discoverNewCircles] user ${userId} enabled ${createdIds.length} new circle(s): ${createdIds.join(", ")}`
+    )
+  }
+  return createdIds
 }

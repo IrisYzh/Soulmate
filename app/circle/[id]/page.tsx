@@ -8,6 +8,7 @@ import { notFound, redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { signedPhotoUrl } from "@/lib/storage"
+import { backfillCircleAI } from "@/lib/circleGen"
 import type { Group } from "@/lib/types"
 import CircleDetailClient from "./CircleDetailClient"
 
@@ -36,6 +37,14 @@ export default async function CircleDetailPage({
     // Not a joined member yet — bounce to the public browse so they can join.
     redirect(`/browse?tab=circles`)
   }
+
+  // Lazy backfill: if the original AI generation failed at creation time
+  // (e.g. OPENAI_API_KEY was unset in prod), title/scene/description will be
+  // empty. Try again now and use the fresh values for this render.
+  const aiFields = await backfillCircleAI(supabase, group)
+  group.title = aiFields.title
+  group.suggested_scene = aiFields.suggested_scene
+  group.scene_description = aiFields.scene_description
 
   // Fetch each member's display info + signed face URL
   const { data: memberRows } = await supabase

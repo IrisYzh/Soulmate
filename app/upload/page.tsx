@@ -682,44 +682,63 @@ function PhotoSlot({
         setState={setState}
       />
       <div style={{ textAlign: "center", paddingTop: 8 }}>
-        <div
-          style={{
-            fontFamily: "var(--font-fraunces), Georgia, serif",
-            fontStyle: "italic",
-            fontWeight: 500,
-            fontSize: 12.5,
-            color: SPHERE_INK2,
-            marginBottom: 6,
-            letterSpacing: "-0.005em",
-          }}
-        >
-          {hint}
-        </div>
-        <div
-          style={{
-            display: "flex", flexWrap: "wrap",
-            justifyContent: "center",
-            gap: 4,
-          }}
-        >
-          {chips.map((c) => (
-            <span
-              key={c}
+        {state.error ? (
+          // Error message replaces the hint/chips so it has room to wrap
+          // (e.g. "Photo is 8.2 MB — must be under 5 MB. ...").
+          <div
+            style={{
+              fontFamily: "var(--font-inter), sans-serif",
+              fontSize: 11.5,
+              fontWeight: 600,
+              lineHeight: 1.4,
+              color: "#C2362A",
+              padding: "0 4px",
+            }}
+          >
+            {state.error}
+          </div>
+        ) : (
+          <>
+            <div
               style={{
-                fontFamily: "var(--font-inter), sans-serif",
-                fontSize: 10.5,
+                fontFamily: "var(--font-fraunces), Georgia, serif",
+                fontStyle: "italic",
                 fontWeight: 500,
+                fontSize: 12.5,
                 color: SPHERE_INK2,
-                background: SPHERE_CREAM,
-                padding: "2px 8px",
-                borderRadius: 999,
-                whiteSpace: "nowrap",
+                marginBottom: 6,
+                letterSpacing: "-0.005em",
               }}
             >
-              {c}
-            </span>
-          ))}
-        </div>
+              {hint}
+            </div>
+            <div
+              style={{
+                display: "flex", flexWrap: "wrap",
+                justifyContent: "center",
+                gap: 4,
+              }}
+            >
+              {chips.map((c) => (
+                <span
+                  key={c}
+                  style={{
+                    fontFamily: "var(--font-inter), sans-serif",
+                    fontSize: 10.5,
+                    fontWeight: 500,
+                    color: SPHERE_INK2,
+                    background: SPHERE_CREAM,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {c}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )
@@ -746,7 +765,13 @@ function SphereUploadDrop({
       return
     }
     if (file.size > MAX_FILE_SIZE) {
-      setState({ file: null, preview: null, error: "Max 5 MB." })
+      const limitMb = Math.round(MAX_FILE_SIZE / (1024 * 1024))
+      const actualMb = (file.size / (1024 * 1024)).toFixed(1)
+      setState({
+        file: null,
+        preview: null,
+        error: `Photo is ${actualMb} MB — must be under ${limitMb} MB. Try compressing or picking a smaller file.`,
+      })
       return
     }
     setState({ file, preview: URL.createObjectURL(file), error: null })
@@ -822,22 +847,8 @@ function SphereUploadDrop({
         </div>
       )}
       <input ref={inputRef} type="file" accept="image/*" hidden onChange={onFile} />
-      {state.error && (
-        <p
-          style={{
-            position: "absolute",
-            bottom: -22,
-            left: 0, right: 0,
-            margin: 0,
-            fontSize: 11,
-            color: "#C2362A",
-            textAlign: "center",
-            fontFamily: "var(--font-inter), sans-serif",
-          }}
-        >
-          {state.error}
-        </p>
-      )}
+      {/* Error is rendered by the parent PhotoSlot (replacing hint+chips) so
+          longer messages have room to wrap without overflowing the blob. */}
     </button>
   )
 }

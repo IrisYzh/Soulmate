@@ -2,6 +2,10 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
+import {
+  SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2, SPHERE_HIGHLIGHT,
+  SPHERE_PALETTE, SPHERE_SHAPES,
+} from "@/components/sphere/tokens"
 
 export const revalidate = 0
 
@@ -17,86 +21,292 @@ export default async function LandingPage() {
       .maybeSingle()
     if (data) redirect("/browse")
   }
+
   return (
     <main
-      className="relative min-h-[calc(100dvh-64px)] overflow-hidden flex flex-col items-center justify-center px-6 py-14 text-center native-scroll"
+      style={{
+        minHeight: "calc(100dvh - 80px)",
+        background: SPHERE_BG,
+        position: "relative",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "40px 24px 60px",
+        textAlign: "center",
+      }}
+      className="native-scroll"
     >
-      {/* Subtle glow blobs */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="animate-float-slow absolute top-16 left-0 w-72 h-72 rounded-full"
-          style={{ background: "radial-gradient(circle, rgba(59,190,244,0.22) 0%, transparent 70%)", animationDelay: "0s" }} />
-        <div className="animate-float-slow absolute bottom-32 right-0 w-64 h-64 rounded-full"
-          style={{ background: "radial-gradient(circle, rgba(52,211,153,0.16) 0%, transparent 70%)", animationDelay: "1.8s" }} />
-        <div className="animate-float-slow absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full"
-          style={{ background: "radial-gradient(circle, rgba(59,190,244,0.10) 0%, transparent 70%)", animationDelay: "0.9s" }} />
-      </div>
+      {/* Decorative sphere blobs floating in the bone canvas */}
+      <DecorativeBlobs />
 
-      <div className="relative z-10 flex flex-col items-center max-w-sm w-full">
-
-        {/* Badge */}
-        <div className="animate-slide-up mb-6 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest"
-          style={{ animationDelay: "0s", background: "rgba(255,255,255,0.70)", color: "#0899D8", border: "1px solid rgba(59,190,244,0.30)", backdropFilter: "blur(8px)" }}>
-          <span className="w-1.5 h-1.5 rounded-full animate-pulse-ring inline-block" style={{ background: "#3BBEF4" }} />
-          AI-Powered Matching
+      <div
+        style={{
+          position: "relative",
+          zIndex: 1,
+          maxWidth: 380,
+          width: "100%",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+        }}
+      >
+        {/* AI badge */}
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "5px 12px",
+            borderRadius: 999,
+            background: SPHERE_CREAM,
+            border: `1.5px solid ${SPHERE_INK}`,
+            marginBottom: 28,
+          }}
+        >
+          <span
+            style={{
+              width: 6, height: 6, borderRadius: "50%",
+              background: SPHERE_HIGHLIGHT,
+            }}
+          />
+          <span
+            style={{
+              fontFamily: "var(--font-inter), sans-serif",
+              fontSize: 10.5,
+              fontWeight: 700,
+              letterSpacing: "0.12em",
+              color: SPHERE_INK,
+              textTransform: "uppercase",
+            }}
+          >
+            ai-powered matching
+          </span>
         </div>
 
-        {/* Headline */}
-        <h1 className="animate-slide-up text-5xl sm:text-6xl font-bold leading-tight mb-5"
-          style={{ animationDelay: "0.06s", color: "#1A1A2E" }}>
-          Soulmate<span style={{ background: "linear-gradient(135deg, #3BBEF4, #0899D8)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>.ai</span>
+        {/* Wordmark */}
+        <h1
+          style={{
+            margin: 0,
+            fontFamily: "var(--font-fraunces), Georgia, serif",
+            fontStyle: "italic",
+            fontWeight: 800,
+            fontSize: 64,
+            lineHeight: 0.95,
+            letterSpacing: "-0.035em",
+            color: SPHERE_INK,
+            marginBottom: 4,
+          }}
+        >
+          soulmate
         </h1>
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 24,
+          }}
+        >
+          <span
+            style={{
+              fontFamily: "var(--font-inter), sans-serif",
+              fontWeight: 800,
+              fontSize: 11,
+              letterSpacing: "0.18em",
+              color: "#fff",
+              textTransform: "uppercase",
+              padding: "3px 9px",
+              borderRadius: 6,
+              background: SPHERE_HIGHLIGHT,
+            }}
+          >
+            ai
+          </span>
+        </div>
 
         {/* Tagline */}
-        <p className="animate-slide-up text-base leading-relaxed mb-10 max-w-xs"
-          style={{ animationDelay: "0.16s", color: "#5C6A7A" }}>
-          Upload two photos. Let AI reveal your personality and find people who truly get you.
+        <p
+          style={{
+            margin: "0 0 36px",
+            fontFamily: "var(--font-fraunces), Georgia, serif",
+            fontStyle: "italic",
+            fontWeight: 500,
+            fontSize: 19,
+            lineHeight: 1.4,
+            color: SPHERE_INK2,
+            letterSpacing: "-0.015em",
+            maxWidth: 320,
+          }}
+        >
+          Less swiping. <span style={{ color: SPHERE_INK }}>More meeting.</span>
         </p>
 
         {/* CTAs */}
-        <div className="animate-slide-up flex flex-col sm:flex-row gap-3 w-full sm:w-auto" style={{ animationDelay: "0.22s" }}>
-          <Link href="/upload"
-            className="btn-press flex-1 sm:flex-none px-8 py-3.5 rounded-2xl font-bold text-white text-sm select-none"
-            style={{ background: "linear-gradient(135deg, #3BBEF4, #0899D8)", boxShadow: "0 6px 24px rgba(59,190,244,0.40)" }}>
-            Get Started →
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", marginBottom: 28 }}>
+          <Link
+            href="/signup"
+            className="btn-press"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              width: "100%",
+              height: 54,
+              borderRadius: 999,
+              background: SPHERE_INK,
+              color: SPHERE_CREAM,
+              fontFamily: "var(--font-inter), sans-serif",
+              fontWeight: 600,
+              fontSize: 15,
+              letterSpacing: "-0.005em",
+              textDecoration: "none",
+            }}
+          >
+            get started
+            <ArrowRight />
           </Link>
-          <Link href="/browse"
-            className="btn-press flex-1 sm:flex-none px-8 py-3.5 rounded-2xl font-semibold text-sm select-none"
-            style={{ background: "rgba(255,255,255,0.70)", color: "#5C6A7A", border: "1px solid rgba(0,0,0,0.08)", backdropFilter: "blur(8px)" }}>
-            Browse Profiles
+          <Link
+            href="/login"
+            className="btn-press"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: "100%",
+              height: 48,
+              borderRadius: 999,
+              background: "transparent",
+              border: `1.5px solid ${SPHERE_INK}`,
+              color: SPHERE_INK,
+              fontFamily: "var(--font-inter), sans-serif",
+              fontWeight: 600,
+              fontSize: 13.5,
+              letterSpacing: "-0.005em",
+              textDecoration: "none",
+            }}
+          >
+            sign in
           </Link>
         </div>
 
-        {/* Feature chips */}
-        <div className="animate-slide-up mt-10 flex flex-wrap justify-center gap-2" style={{ animationDelay: "0.28s" }}>
+        {/* Feature chips — small italic Fraunces in sphere palette */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: 8,
+          }}
+        >
           {[
-            { label: "2 photos only", icon: CameraIcon },
-            { label: "GPT-4o powered", icon: SparkleIcon },
-            { label: "Group matching", icon: PeopleIcon },
-          ].map(({ label, icon: Icon }) => (
-            <span key={label} className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold"
-              style={{ background: "rgba(255,255,255,0.65)", color: "#5C6A7A", border: "1px solid rgba(0,0,0,0.07)", backdropFilter: "blur(6px)" }}>
-              <Icon />
-              {label}
-            </span>
-          ))}
+            { label: "2 photos", swatch: "pink" },
+            { label: "gpt-4o vision", swatch: "kiwi" },
+            { label: "group meetups", swatch: "babyblue" },
+          ].map(({ label, swatch }) => {
+            const c = SPHERE_PALETTE[swatch] ?? SPHERE_PALETTE.kiwi
+            return (
+              <span
+                key={label}
+                style={{
+                  fontFamily: "var(--font-fraunces), Georgia, serif",
+                  fontStyle: "italic",
+                  fontWeight: 600,
+                  fontSize: 12.5,
+                  color: c.ink,
+                  background: c.bg,
+                  padding: "4px 12px",
+                  borderRadius: 999,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {label}
+              </span>
+            )
+          })}
         </div>
       </div>
     </main>
   )
 }
 
-function CameraIcon() {
-  return <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5" style={{ color: "#3BBEF4" }}>
-    <path fillRule="evenodd" d="M1 8a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 018.07 3h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0016.07 6H17a2 2 0 012 2v7a2 2 0 01-2 2H3a2 2 0 01-2-2V8zm13.5 3a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM10 14a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
-  </svg>
+// Background — soft asymmetric sphere blobs in the bone canvas, echoing the
+// shapes used throughout explore/circles. Positioned absolutely so they sit
+// behind the centred content.
+function DecorativeBlobs() {
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: "absolute",
+        inset: 0,
+        overflow: "hidden",
+        pointerEvents: "none",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          top: "8%",
+          left: "-12%",
+          width: 260,
+          height: 260,
+          borderRadius: SPHERE_SHAPES[0],
+          background: SPHERE_PALETTE.pink.bg,
+          opacity: 0.55,
+          transform: "rotate(-12deg)",
+          filter: "blur(0.5px)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          bottom: "12%",
+          right: "-14%",
+          width: 280,
+          height: 280,
+          borderRadius: SPHERE_SHAPES[3],
+          background: SPHERE_PALETTE.kiwi.bg,
+          opacity: 0.45,
+          transform: "rotate(8deg)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: "42%",
+          right: "8%",
+          width: 130,
+          height: 130,
+          borderRadius: SPHERE_SHAPES[5],
+          background: SPHERE_PALETTE.babyblue.bg,
+          opacity: 0.5,
+          transform: "rotate(-6deg)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          bottom: "36%",
+          left: "6%",
+          width: 80,
+          height: 80,
+          borderRadius: SPHERE_SHAPES[2],
+          background: SPHERE_PALETTE.marigold.bg,
+          opacity: 0.6,
+          transform: "rotate(14deg)",
+        }}
+      />
+    </div>
+  )
 }
-function SparkleIcon() {
-  return <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5" style={{ color: "#34D399" }}>
-    <path fillRule="evenodd" d="M5 2a1 1 0 011 1v1h1a1 1 0 010 2H6v1a1 1 0 01-2 0V6H3a1 1 0 010-2h1V3a1 1 0 011-1zm0 10a1 1 0 011 1v1h1a1 1 0 110 2H6v1a1 1 0 11-2 0v-1H3a1 1 0 110-2h1v-1a1 1 0 011-1zM12 2a1 1 0 01.967.744L14.146 7.2 17.5 9.134a1 1 0 010 1.732l-3.354 1.935-1.18 4.455a1 1 0 01-1.933 0L9.854 12.8 6.5 10.866a1 1 0 010-1.732l3.354-1.935 1.18-4.455A1 1 0 0112 2z" clipRule="evenodd" />
-  </svg>
-}
-function PeopleIcon() {
-  return <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5" style={{ color: "#3BBEF4" }}>
-    <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
-  </svg>
+
+function ArrowRight() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} style={{ width: 15, height: 15 }}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6l6 6-6 6" />
+    </svg>
+  )
 }

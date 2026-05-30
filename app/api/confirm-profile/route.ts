@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
+import { discoverNewCircles } from "@/lib/circleGen"
 
 export async function POST(request: NextRequest) {
   try {
@@ -78,6 +79,16 @@ export async function POST(request: NextRequest) {
     if (error || !data) {
       console.error("[confirm-profile] upsert error:", error)
       return NextResponse.json({ error: "Failed to save your profile. Please try again." }, { status: 500 })
+    }
+
+    // After a fresh confirm (signup OR re-shoot), discover any new circles
+    // that just became viable thanks to this user's tag set. AI fields are
+    // intentionally left blank — backfill fills them on first view, keeping
+    // this response fast.
+    try {
+      await discoverNewCircles(supabase, user.id)
+    } catch (err) {
+      console.error("[confirm-profile] discoverNewCircles failed (non-fatal):", err)
     }
 
     return NextResponse.json({ userId: data.id })
