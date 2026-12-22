@@ -2,12 +2,15 @@
 // Upserts the current user's profile using their Supabase auth user ID as the primary key.
 // Regenerating a profile replaces the existing record.
 //
-// Request body: { facePhotoPath, spacePhotoPath, aiProfile, lifestyleTags, customTags }
+// Request body:
+//   facePhotoPath, spacePhotoPath, aiProfile, lifestyleTags  (required)
+//   displayName, city, age                                    (optional)
 // Response: { userId: string }
 
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
+import { discoverNewCircles } from "@/lib/circleGen"
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,19 +20,40 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { facePhotoPath, spacePhotoPath, aiProfile, lifestyleTags, customTags } = body as {
+    const {
+      facePhotoPath,
+      spacePhotoPath,
+      aiProfile,
+      lifestyleTags,
+      displayName: bodyDisplayName,
+      city,
+      age,
+    } = body as {
       facePhotoPath?: string
       spacePhotoPath?: string
       aiProfile?: string
       lifestyleTags?: string[]
-      customTags?: string[]
+      displayName?: string | null
+      city?: string | null
+      age?: number | null
     }
 
     if (!facePhotoPath || !spacePhotoPath || !aiProfile || !lifestyleTags?.length) {
       return NextResponse.json({ error: "Missing required fields." }, { status: 400 })
     }
+    if (lifestyleTags.length < 3 || lifestyleTags.length > 6) {
+      return NextResponse.json(
+        { error: "lifestyleTags must contain between 3 and 6 tags." },
+        { status: 400 }
+      )
+    }
 
-    const displayName = (user.user_metadata?.username as string | undefined) ?? null
+    // Prefer the explicit value from the request body, then fall back to the
+    // signup-time username we tucked into user_metadata.
+    const displayName =
+      bodyDisplayName?.trim() ||
+      (user.user_metadata?.username as string | undefined)?.trim() ||
+      null
 
     const supabase = createServerClient()
 
@@ -39,11 +63,12 @@ export async function POST(request: NextRequest) {
         {
           id: user.id,
           display_name: displayName,
+          city: city ?? null,
+          age: typeof age === "number" ? age : null,
           face_photo_url: facePhotoPath,
           space_photo_url: spacePhotoPath,
           ai_profile: aiProfile,
           lifestyle_tags: lifestyleTags,
-          custom_tags: customTags ?? [],
           is_confirmed: true,
         },
         { onConflict: "id" }
@@ -54,6 +79,16 @@ export async function POST(request: NextRequest) {
     if (error || !data) {
       console.error("[confirm-profile] upsert error:", error)
       return NextResponse.json({ error: "Failed to save your profile. Please try again." }, { status: 500 })
+    }
+
+    // After a fresh confirm (signup OR re-shoot), discover any new circles
+    // that just became viable thanks to this user's tag set. AI fields are
+    // intentionally left blank — backfill fills them on first view, keeping
+    // this response fast.
+    try {
+      await discoverNewCircles(supabase, user.id)
+    } catch (err) {
+      console.error("[confirm-profile] discoverNewCircles failed (non-fatal):", err)
     }
 
     return NextResponse.json({ userId: data.id })

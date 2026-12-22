@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
+import { signedPhotoUrl } from "@/lib/storage"
 
 export async function GET(request: NextRequest) {
   const groupId = request.nextUrl.searchParams.get("groupId")
@@ -13,9 +14,12 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServerClient()
 
-  const { data, error } = await supabase
+  // 1. Pull the raw messages (no join — group_messages.user_id has no FK
+  //    to public.users, so PostgREST relationship inference fails if we try
+  //    to embed `users(face_photo_url)`).
+  const { data: rows, error } = await supabase
     .from("group_messages")
-    .select("id, group_id, user_id, message, created_at, users(face_photo_url)")
+    .select("id, group_id, user_id, message, created_at")
     .eq("group_id", groupId)
     .order("created_at", { ascending: true })
 
@@ -24,35 +28,41 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Failed to load messages." }, { status: 500 })
   }
 
-  // Generate signed face photo URLs for each unique sender
-  const uniquePaths = [
-    ...new Set(
-      (data ?? [])
-        .map((m) => (m.users as unknown as { face_photo_url: string } | null)?.face_photo_url)
-        .filter(Boolean) as string[]
-    ),
-  ]
+  // 2. Resolve each sender's face_photo_url in a second query, then sign each
+  //    distinct path once and stitch the result back into the messages.
+  const userIds = Array.from(new Set((rows ?? []).map((m) => m.user_id as string)))
 
+  const facePaths: Record<string, string | null> = {}
+  if (userIds.length > 0) {
+    const { data: senders } = await supabase
+      .from("users")
+      .select("id, face_photo_url")
+      .in("id", userIds)
+    for (const s of senders ?? []) {
+      facePaths[s.id as string] = (s.face_photo_url as string) ?? null
+    }
+  }
+
+  const distinctPaths = Array.from(
+    new Set(Object.values(facePaths).filter((p): p is string => Boolean(p)))
+  )
   const signedUrls: Record<string, string> = {}
   await Promise.all(
-    uniquePaths.map(async (path) => {
-      const { data: urlData } = await supabase.storage
-        .from("face-photos")
-        .createSignedUrl(path, 3600)
-      if (urlData?.signedUrl) signedUrls[path] = urlData.signedUrl
+    distinctPaths.map(async (path) => {
+      const url = await signedPhotoUrl(supabase, "face-photos", path, 3600, "messages — sender avatar")
+      if (url) signedUrls[path] = url
     })
   )
 
-  const messages = (data ?? []).map((m) => {
-    const facePath =
-      (m.users as unknown as { face_photo_url: string } | null)?.face_photo_url ?? ""
+  const messages = (rows ?? []).map((m) => {
+    const facePath = facePaths[m.user_id as string]
     return {
       id: m.id,
       group_id: m.group_id,
       user_id: m.user_id,
       message: m.message,
       created_at: m.created_at,
-      avatar_url: signedUrls[facePath] ?? null,
+      avatar_url: facePath ? signedUrls[facePath] ?? null : null,
     }
   })
 
