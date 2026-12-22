@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import * as Icons from "@/components/sphere/icons"
+import InfoPoint from "@/components/sphere/InfoPoint"
 import {
   SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2,
   SPHERE_SHAPES, TAG_SHAPES, sphereFor, tagLabel,
@@ -101,9 +102,16 @@ export default function VibesEditor({ initialTags }: Props) {
             letterSpacing: "0.10em",
             color: SPHERE_INK2,
             textTransform: "uppercase",
+            position: "relative",
+            display: "inline-flex", alignItems: "center", gap: 6,
           }}
         >
-          vibes the AI saw
+          your vibes
+          <InfoPoint label="About your vibes">
+            Picked by the AI from a fixed set of 15 vibes, based on your two
+            photos. These are what match you with people and circles. Tap edit
+            to add or remove one.
+          </InfoPoint>
         </div>
         <button
           onClick={() => {

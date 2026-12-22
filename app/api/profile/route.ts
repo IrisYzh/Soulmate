@@ -1,19 +1,16 @@
 // PATCH /api/profile — updates the current user's editable fields.
 // Body (any subset):
-//   { aiProfile?: string, lifestyleTags?: LifestyleTag[], displayName?: string, city?: string, age?: number }
+//   { aiProfile?: string, lifestyleTags?: LifestyleTag[], lifeClues?: string[],
+//     displayName?: string, city?: string, age?: number }
 
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
 import { discoverNewCircles } from "@/lib/circleGen"
 import type { LifestyleTag } from "@/lib/types"
+import { LIFESTYLE_TAGS, LIFE_CLUES_MAX, sanitizeLifeClues } from "@/lib/vibes"
 
-const ALLOWED_TAGS: LifestyleTag[] = [
-  "artistic", "foodie", "music-lover", "gamer", "anime",
-  "bookworm", "crafting", "coffee-lover", "traveler", "outdoorsy",
-  "fitness", "homebody", "vegetarian",
-  "pet-parent", "lgbtq+",
-]
+const ALLOWED_TAGS: readonly LifestyleTag[] = LIFESTYLE_TAGS
 
 export async function PATCH(request: NextRequest) {
   const user = await getCurrentUser()
@@ -22,9 +19,10 @@ export async function PATCH(request: NextRequest) {
   }
 
   const body = await request.json().catch(() => ({}))
-  const { aiProfile, lifestyleTags, displayName, city, age } = body as {
+  const { aiProfile, lifestyleTags, lifeClues, displayName, city, age } = body as {
     aiProfile?: string
     lifestyleTags?: string[]
+    lifeClues?: unknown
     displayName?: string
     city?: string
     age?: number
@@ -55,6 +53,21 @@ export async function PATCH(request: NextRequest) {
       )
     }
     update.lifestyle_tags = cleaned
+  }
+
+  // Life clues are free-form and display-only: saving them never touches
+  // circles or matching. An empty list is allowed (the user deleted them all).
+  if (lifeClues !== undefined) {
+    if (!Array.isArray(lifeClues)) {
+      return NextResponse.json({ error: "lifeClues must be an array." }, { status: 400 })
+    }
+    if (lifeClues.length > LIFE_CLUES_MAX) {
+      return NextResponse.json(
+        { error: `Keep at most ${LIFE_CLUES_MAX} life clues.` },
+        { status: 400 }
+      )
+    }
+    update.custom_tags = sanitizeLifeClues(lifeClues)
   }
 
   if (displayName !== undefined) update.display_name = displayName.trim() || null

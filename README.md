@@ -151,8 +151,9 @@ app/
 ├── circle/[id]/              # Circle detail view
 ├── me/                       # Edit own profile / vibes
 └── api/
-    ├── generate-profile/     # POST: sends photos to GPT-4o, returns profile + tags
+    ├── generate-profile/     # POST: sends photos to GPT-4o, returns profile + vibes + life clues
     ├── confirm-profile/      # POST: saves confirmed profile to Supabase
+    ├── rewrite-profile/      # POST: GPT-4o rewrites the intro or the life clues from saved photos
     ├── generate-group/       # AI group generation
     ├── groups/               # Group CRUD + join/leave
     ├── messages/             # Group chat messages

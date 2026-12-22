@@ -18,6 +18,8 @@ import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { createBrowserClient } from "@/lib/supabase/client"
 import * as Icons from "@/components/sphere/icons"
+import LifeClueChips from "@/components/sphere/LifeClueChips"
+import { LIFE_CLUES_MIN, LIFE_CLUES_MAX, sanitizeLifeClues } from "@/lib/vibes"
 import {
   SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2, SPHERE_HIGHLIGHT,
   SPHERE_PALETTE, SPHERE_SHAPES, TAG_SHAPES, sphereFor, tagLabel,
@@ -45,6 +47,7 @@ export default function UploadPage() {
   const [ai, setAi] = useState<AIResult | null>(null)
   const [editedProfile, setEditedProfile] = useState("")
   const [selectedTags, setSelectedTags] = useState<LifestyleTag[]>([])
+  const [lifeClues, setLifeClues] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -114,6 +117,7 @@ export default function UploadPage() {
         setAi(result)
         setEditedProfile(result.profile)
         setSelectedTags(result.predefined_tags)
+        setLifeClues(sanitizeLifeClues(result.life_clues))
         setStep(3)
       } catch (err) {
         if (cancelled) return
@@ -141,6 +145,7 @@ export default function UploadPage() {
         spacePhotoPath: paths.space,
         aiProfile: editedProfile.trim() || ai.profile,
         lifestyleTags: selectedTags,
+        lifeClues,
         displayName: basics.name.trim() || null,
         city: basics.city.trim() || null,
         age: basics.age ? parseInt(basics.age, 10) : null,
@@ -201,6 +206,8 @@ export default function UploadPage() {
             setEditedProfile={setEditedProfile}
             selectedTags={selectedTags}
             setSelectedTags={setSelectedTags}
+            lifeClues={lifeClues}
+            setLifeClues={setLifeClues}
             onSave={handleSave}
             onRetake={() => setStep(1)}
             saving={busy}
@@ -420,6 +427,7 @@ function AnalyzingStep() {
         reading your soul…
       </div>
       <BouncingDots />
+      <AnalyzingSteps />
       <div
         style={{
           fontFamily: "var(--font-inter), sans-serif",
@@ -436,10 +444,58 @@ function AnalyzingStep() {
   )
 }
 
+// The two things the AI does while "reading your soul". Both happen in one
+// GPT-4o call, so the tick on the first line is on a timer: it shows what is
+// being worked out, not a real progress signal.
+function AnalyzingSteps() {
+  const [done, setDone] = useState(0)
+  useEffect(() => {
+    const t = setTimeout(() => setDone(1), 2500)
+    return () => clearTimeout(t)
+  }, [])
+  const steps = [
+    "finding your vibes",
+    `writing ${LIFE_CLUES_MIN} to ${LIFE_CLUES_MAX} life clues only you have`,
+  ]
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start", textAlign: "left" }}>
+      {steps.map((label, i) => {
+        const state = i < done ? "done" : i === done ? "now" : "next"
+        return (
+          <div
+            key={label}
+            style={{
+              display: "flex", alignItems: "center", gap: 8,
+              fontFamily: "var(--font-inter), sans-serif",
+              fontSize: 13, fontWeight: 600,
+              color: state === "next" ? SPHERE_INK2 : SPHERE_INK,
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 16, height: 16, borderRadius: "50%",
+                border: `1.5px solid ${SPHERE_INK}`,
+                background: state === "done" ? SPHERE_INK : "transparent",
+                color: SPHERE_CREAM,
+                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                fontSize: 10, lineHeight: 1, flexShrink: 0,
+              }}
+            >
+              {state === "done" ? "✓" : ""}
+            </span>
+            {label}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 // ── Step 4: confirm ──────────────────────────────────────────
 function ConfirmStep({
   ai, paths, facePreview, spacePreview, editedProfile, setEditedProfile,
-  selectedTags, setSelectedTags, onSave, onRetake, saving, error,
+  selectedTags, setSelectedTags, lifeClues, setLifeClues, onSave, onRetake, saving, error,
 }: {
   ai: AIResult
   paths: { face: string; space: string }
@@ -449,6 +505,8 @@ function ConfirmStep({
   setEditedProfile: (v: string) => void
   selectedTags: LifestyleTag[]
   setSelectedTags: (t: LifestyleTag[]) => void
+  lifeClues: string[]
+  setLifeClues: (c: string[]) => void
   onSave: () => void
   onRetake: () => void
   saving: boolean
@@ -563,6 +621,34 @@ function ConfirmStep({
             </button>
           )
         })}
+      </div>
+
+      {/* Life clues — AI-written, display-only. Remove or write your own. */}
+      <SectionLabel>your life clues</SectionLabel>
+      <p
+        style={{
+          margin: "-4px 4px 10px",
+          fontFamily: "var(--font-inter), sans-serif",
+          fontSize: 12,
+          color: SPHERE_INK2,
+        }}
+      >
+        little details only you have. remove any, or write your own.
+      </p>
+      <div
+        style={{
+          background: SPHERE_CREAM,
+          borderRadius: 20,
+          padding: "14px 16px",
+          marginBottom: 18,
+        }}
+      >
+        <LifeClueChips
+          clues={lifeClues}
+          editing
+          onChange={setLifeClues}
+          disabled={saving}
+        />
       </div>
 
       {error && (

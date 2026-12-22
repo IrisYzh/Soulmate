@@ -10,9 +10,10 @@ export interface UserProfile {
   ai_profile: string
   lifestyle_tags: LifestyleTag[]
   /**
-   * Legacy free-form tags from older profiles. New profiles do not generate
-   * these — the AI now only matches the predefined lifestyle tag list.
-   * Existing rows are kept for backwards compat but not surfaced in the UI.
+   * Life clues: 2 to 3 short free-form tags the AI writes for this person from
+   * their two photos (the user can also write or delete them). Shown on the
+   * profile and the explore card. They NEVER take part in matching — only
+   * lifestyle_tags do. See lib/vibes.ts.
    */
   custom_tags: string[]
   is_confirmed: boolean
@@ -66,6 +67,16 @@ export type LifestyleTag =
 export interface GenerateProfileResponse {
   profile: string
   predefined_tags: LifestyleTag[]
+  /** 2 to 3 AI-written life clues. Saved to users.custom_tags on confirm. */
+  life_clues: string[]
+}
+
+// Shape returned by POST /api/rewrite-profile
+export interface RewriteProfileResponse {
+  /** Present when target was "soul". */
+  profile?: string
+  /** Present when target was "clues". */
+  life_clues?: string[]
 }
 
 // Shape returned by /api/generate-group

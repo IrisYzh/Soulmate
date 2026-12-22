@@ -132,6 +132,7 @@ app/api/
 ├── generate-profile/             # POST → GPT-4o reads photos, returns
 │                                 #         profile + 3-5 lifestyle tags
 ├── confirm-profile/              # POST → upsert confirmed profile
+├── rewrite-profile/              # POST → GPT-4o rewrites ai_profile or custom_tags (life clues) from the saved photos
 ├── profile/                      # PATCH → edit ai_profile, lifestyleTags,
 │                                 #         displayName, city, age.
 │                                 #         Side effect: changing tags

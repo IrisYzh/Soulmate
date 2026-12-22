@@ -67,6 +67,7 @@ export default function ConfirmProfileClient({
           spacePhotoPath,
           aiProfile: editedProfile.trim() || data.profile,
           lifestyleTags: data.predefined_tags,
+          lifeClues: data.life_clues ?? [],
         }),
       })
       const json = await res.json()

@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/supabase/ssr"
 import { signedPhotoUrl } from "@/lib/storage"
 import EditProfileClient from "./EditProfileClient"
 import VibesEditor from "./VibesEditor"
+import LifeCluesEditor from "./LifeCluesEditor"
 import SphereHeader from "@/components/sphere/SphereHeader"
 import * as Icons from "@/components/sphere/icons"
 import {
@@ -180,9 +181,14 @@ export default async function MePage() {
           age={profile.age}
         />
 
-        {/* Vibes the AI saw — editable, 3 to 6 tags */}
+        {/* Library vibes — editable, 3 to 6 tags. The only tags used for matching. */}
         <div style={{ marginTop: 18, marginBottom: 8 }}>
           <VibesEditor initialTags={profile.lifestyle_tags} />
+        </div>
+
+        {/* Life clues — AI-written, display-only. Rewrite or edit by hand. */}
+        <div style={{ marginBottom: 18 }}>
+          <LifeCluesEditor initialClues={profile.custom_tags ?? []} />
         </div>
 
         {/* What's happening */}

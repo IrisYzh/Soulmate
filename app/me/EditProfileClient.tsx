@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import * as Icons from "@/components/sphere/icons"
+import InfoPoint from "@/components/sphere/InfoPoint"
 import { SPHERE_CREAM, SPHERE_INK, SPHERE_INK2 } from "@/components/sphere/tokens"
 
 interface Props {
@@ -22,7 +23,31 @@ export default function EditProfileClient({ initialProfile, city, age }: Props) 
   const [profile, setProfile] = useState(initialProfile)
   const [draft, setDraft] = useState(initialProfile)
   const [saving, setSaving] = useState(false)
+  const [rewriting, setRewriting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Ask GPT-4o for a new intro from the two saved photos — no re-shoot needed.
+  // Replaces the current text, including anything typed but not yet saved.
+  async function handleRewrite() {
+    setRewriting(true)
+    setError(null)
+    const res = await fetch("/api/rewrite-profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "soul" }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok || typeof json.profile !== "string") {
+      setError(json.error ?? "Couldn't rewrite right now. Try again.")
+      setRewriting(false)
+      return
+    }
+    setProfile(json.profile)
+    setDraft(json.profile)
+    setEditing(false)
+    setRewriting(false)
+    router.refresh()
+  }
 
   async function handleSave() {
     const text = draft.trim()
@@ -64,17 +89,47 @@ export default function EditProfileClient({ initialProfile, city, age }: Props) 
             letterSpacing: "0.10em",
             color: SPHERE_INK2,
             textTransform: "uppercase",
+            position: "relative",
+            display: "inline-flex", alignItems: "center", gap: 6,
           }}
         >
           your soul
+          <InfoPoint label="About your soul">
+            Written by the AI from your two photos. It reads you and your world
+            and turns them into a short intro. Tap rewrite for a new one, or
+            edit it yourself.
+          </InfoPoint>
         </div>
+        <div style={{ display: "inline-flex", gap: 6 }}>
+        <button
+          onClick={handleRewrite}
+          className="btn-press"
+          disabled={saving || rewriting}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 5,
+            padding: "4px 10px",
+            borderRadius: 999,
+            background: "transparent",
+            border: `1.2px solid ${SPHERE_INK}`,
+            color: SPHERE_INK,
+            fontFamily: "var(--font-inter), sans-serif",
+            fontWeight: 600,
+            fontSize: 10.5,
+            letterSpacing: "-0.005em",
+            cursor: saving || rewriting ? "not-allowed" : "pointer",
+            opacity: saving || rewriting ? 0.5 : 1,
+          }}
+        >
+          <Icons.Refresh aria-hidden="true" style={{ width: 10, height: 10 }} />
+          {rewriting ? "rewriting…" : "rewrite"}
+        </button>
         <button
           onClick={() => {
             if (editing) handleSave()
             else { setDraft(profile); setEditing(true) }
           }}
           className="btn-press"
-          disabled={saving}
+          disabled={saving || rewriting}
           style={{
             display: "inline-flex", alignItems: "center", gap: 5,
             padding: "4px 10px",
@@ -93,6 +148,7 @@ export default function EditProfileClient({ initialProfile, city, age }: Props) 
           <Icons.Edit style={{ width: 10, height: 10 }} />
           {saving ? "saving…" : editing ? "done" : "edit"}
         </button>
+        </div>
       </div>
 
       <div
@@ -101,6 +157,8 @@ export default function EditProfileClient({ initialProfile, city, age }: Props) 
           borderRadius: 20,
           padding: "16px 18px 18px",
           border: editing ? `1.5px solid ${SPHERE_INK}` : "1.5px solid transparent",
+          opacity: rewriting ? 0.5 : 1,
+          transition: "opacity 0.2s",
         }}
       >
         <div style={{ display: "inline-flex", marginBottom: 10 }}>
@@ -123,7 +181,7 @@ export default function EditProfileClient({ initialProfile, city, age }: Props) 
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            disabled={saving}
+            disabled={saving || rewriting}
             autoFocus
             style={{
               width: "100%",

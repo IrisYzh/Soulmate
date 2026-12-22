@@ -38,7 +38,7 @@ const DEMO_USERS = [
     facePhotoId: "237",
     spacePhotoId: "312",
     lifestyle_tags: ["artistic", "bookworm", "coffee-lover", "vegetarian"],
-    custom_tags: [],
+    custom_tags: ["sketchbook in the tote", "museum on sundays"],
     ai_profile:
       "I'm always looking for the story behind things — art, people, places. My evenings usually involve a documentary or a long walk with my sketchbook. I'm convinced the best conversations happen in museums.",
   },
@@ -50,7 +50,7 @@ const DEMO_USERS = [
     facePhotoId: "338",
     spacePhotoId: "325",
     lifestyle_tags: ["outdoorsy", "traveler", "fitness", "anime"],
-    custom_tags: [],
+    custom_tags: ["rain-soaked tent", "sunrise pancakes", "boots by the door"],
     ai_profile:
       "If I'm not outside, something has gone terribly wrong. I've camped in the rain more times than I can count and genuinely enjoy it. Looking for someone who wants to do a sunrise hike and then eat an embarrassing amount of pancakes.",
   },
@@ -62,7 +62,7 @@ const DEMO_USERS = [
     facePhotoId: "64",
     spacePhotoId: "429",
     lifestyle_tags: ["homebody", "foodie", "pet-parent", "gamer"],
-    custom_tags: [],
+    custom_tags: ["apartment jungle", "farmers market regular"],
     ai_profile:
       "My idea of a perfect day is a long brunch, a farmers market, and cooking something ambitious for dinner. My apartment is basically a jungle at this point. I take my coffee very seriously.",
   },
@@ -74,7 +74,7 @@ const DEMO_USERS = [
     facePhotoId: "177",
     spacePhotoId: "431",
     lifestyle_tags: ["foodie", "music-lover", "anime", "lgbtq+"],
-    custom_tags: [],
+    custom_tags: ["dumpling scout", "first at the new spot"],
     ai_profile:
       "I'm the one organizing the group dinners and always discovering a new spot before it gets crowded. I think the best way to understand a city is to eat through it. Let's find the best dumpling spot together.",
   },
@@ -86,7 +86,7 @@ const DEMO_USERS = [
     facePhotoId: "91",
     spacePhotoId: "366",
     lifestyle_tags: ["bookworm", "fitness", "crafting", "vegetarian"],
-    custom_tags: [],
+    custom_tags: ["up before the city", "everything in its place"],
     ai_profile:
       "I wake up early on purpose and love the quiet hours before the city gets loud. My space is clean and intentional — everything has its place. I'm a deep thinker who prefers long conversations to small talk.",
   },
@@ -98,7 +98,7 @@ const DEMO_USERS = [
     facePhotoId: "453",
     spacePhotoId: "392",
     lifestyle_tags: ["fitness", "traveler", "outdoorsy", "coffee-lover"],
-    custom_tags: [],
+    custom_tags: ["three-country marathoner", "next trip half planned"],
     ai_profile:
       "I've run a marathon in three different countries and I'm already planning the fourth. When I'm not training I'm usually plotting my next trip or convincing friends to sign up for something ambitious. Life's too short for the same routine.",
   },

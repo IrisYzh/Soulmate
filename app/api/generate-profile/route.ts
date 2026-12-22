@@ -1,6 +1,12 @@
 // POST /api/generate-profile
 // Request body:  { facePhotoPath: string, spacePhotoPath: string }
-// Response:      { profile: string, predefined_tags: string[] }
+// Response:      { profile: string, predefined_tags: string[], life_clues: string[] }
+//
+// One GPT-4o vision call does two separate jobs:
+//   predefined_tags → 3-5 vibes matched from the fixed library of 15. These
+//                     are the only tags used to match people.
+//   life_clues      → 2-3 free-form details written for this person alone.
+//                     Shown on their card, never used for matching.
 //
 // Signed Supabase URLs are intentionally NOT included in the response — they
 // only exist server-side for the GPT-4o vision call. The client renders the
@@ -11,24 +17,15 @@ import OpenAI from "openai"
 import { createServerClient } from "@/lib/supabase/server"
 import type { LifestyleTag } from "@/lib/types"
 import { antonymPromptHint, dedupeAntonyms } from "@/lib/tagRules"
+import { LIFESTYLE_TAGS, sanitizeLifeClues } from "@/lib/vibes"
+import { LIFE_CLUE_RULES, PHOTO_BRIEF, SOUL_RULES, stripMarkdownFences } from "@/lib/profileAI"
 
-const PREDEFINED_TAGS: LifestyleTag[] = [
-  "artistic", "foodie", "music-lover", "gamer", "anime",
-  "bookworm", "crafting", "coffee-lover", "traveler", "outdoorsy",
-  "fitness", "homebody", "vegetarian",
-  "pet-parent", "lgbtq+",
-]
-
-function stripMarkdownFences(text: string): string {
-  return text
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/, "")
-    .trim()
-}
+const PREDEFINED_TAGS: readonly LifestyleTag[] = LIFESTYLE_TAGS
 
 interface GPT4oResult {
   profile: string
   predefined_tags: LifestyleTag[]
+  life_clues: string[]
 }
 
 async function callGPT4o(
@@ -43,7 +40,7 @@ async function callGPT4o(
 
   const response = await openai.chat.completions.create({
     model: "gpt-4o",
-    max_tokens: 400,
+    max_tokens: 500,
     temperature: 0.8,
     messages: [
       {
@@ -60,13 +57,13 @@ async function callGPT4o(
             type: "text",
             text:
               `Look at these two photos and write a dating app self-introduction for the person they show.\n\n` +
-              `Photo 1 ("you") shows the user — could be a portrait, OR them doing something they love (cooking, climbing, painting, gaming, anywhere they're in their element). Read their look + activity + setting for clues about personality and interests.\n\n` +
-              `Photo 2 ("your world") shows a place that captures their vibe — could be their bedroom or living space, a favourite café, a trail, a workshop, an outdoor spot. Read the props, light, and arrangement for clues about taste and lifestyle.\n\n` +
+              `${PHOTO_BRIEF}\n\n` +
               `Return this exact JSON shape:\n` +
-              `{ "profile": string, "predefined_tags": string[] }\n\n` +
-              `profile: 2-3 sentences written as if the person is introducing themselves. Use "I" and "my". Be warm, playful, and conversational — like a real person, not an analyst. Feel free to include 1-2 relevant emojis. Cover what they care about, how they spend their time, or the kind of person they are.\n\n` +
+              `{ "profile": string, "predefined_tags": string[], "life_clues": string[] }\n\n` +
+              `profile: ${SOUL_RULES}\n\n` +
               `predefined_tags: choose 3-5 items from this exact list (no other values allowed): ${PREDEFINED_TAGS.join(", ")}. Pick the ones that best capture this person's vibe based on what you see in BOTH photos. ${antonymPromptHint()}\n\n` +
-              `Only return these two keys. No other text.` +
+              `life_clues: ${LIFE_CLUE_RULES}\n\n` +
+              `Only return these three keys. No other text.` +
               retryAddendum,
           },
         ],
@@ -113,9 +110,15 @@ async function callGPT4o(
     validPredefined.push("foodie")
   }
 
+  // Life clues are a bonus, not a requirement: if the model returns none (or
+  // only unusable ones) the profile is still valid and the user can write
+  // their own or tap "rewrite" on the Me page.
+  const lifeClues = sanitizeLifeClues(p.life_clues)
+
   return {
     profile: p.profile as string,
     predefined_tags: validPredefined,
+    life_clues: lifeClues,
   }
 }
 
@@ -162,7 +165,7 @@ export async function POST(request: NextRequest) {
     const spacePhotoUrl = spaceUrlResult.data.signedUrl
 
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-    const { profile, predefined_tags } = await callGPT4o(
+    const { profile, predefined_tags, life_clues } = await callGPT4o(
       openai,
       facePhotoUrl,
       spacePhotoUrl
@@ -173,6 +176,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       profile,
       predefined_tags,
+      life_clues,
     })
   } catch (err) {
     console.error("[generate-profile]", err)

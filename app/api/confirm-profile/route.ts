@@ -4,13 +4,14 @@
 //
 // Request body:
 //   facePhotoPath, spacePhotoPath, aiProfile, lifestyleTags  (required)
-//   displayName, city, age                                    (optional)
+//   displayName, city, age, lifeClues                         (optional)
 // Response: { userId: string }
 
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/supabase/ssr"
 import { createServerClient } from "@/lib/supabase/server"
 import { discoverNewCircles } from "@/lib/circleGen"
+import { sanitizeLifeClues } from "@/lib/vibes"
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,6 +26,7 @@ export async function POST(request: NextRequest) {
       spacePhotoPath,
       aiProfile,
       lifestyleTags,
+      lifeClues,
       displayName: bodyDisplayName,
       city,
       age,
@@ -33,6 +35,7 @@ export async function POST(request: NextRequest) {
       spacePhotoPath?: string
       aiProfile?: string
       lifestyleTags?: string[]
+      lifeClues?: unknown
       displayName?: string | null
       city?: string | null
       age?: number | null
@@ -69,6 +72,8 @@ export async function POST(request: NextRequest) {
           space_photo_url: spacePhotoPath,
           ai_profile: aiProfile,
           lifestyle_tags: lifestyleTags,
+          // Life clues are display-only. A re-shoot replaces the old set.
+          custom_tags: sanitizeLifeClues(lifeClues),
           is_confirmed: true,
         },
         { onConflict: "id" }

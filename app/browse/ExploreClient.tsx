@@ -8,6 +8,8 @@ import type { UserProfile, Group } from "@/lib/types"
 import SphereHeader from "@/components/sphere/SphereHeader"
 import SphereMap from "@/components/sphere/SphereMap"
 import * as Icons from "@/components/sphere/icons"
+import LifeClueChips from "@/components/sphere/LifeClueChips"
+import { isLifestyleTag, matchVibes, sanitizeLifeClues } from "@/lib/vibes"
 import {
   SPHERE_BG, SPHERE_CREAM, SPHERE_INK, SPHERE_INK2, SPHERE_HIGHLIGHT,
   SPHERE_PALETTE, SPHERE_SHAPES, TAG_SHAPES,
@@ -91,6 +93,25 @@ function SphereTabSwitcher({
       })}
     </div>
   )
+}
+
+// ── Card scroll area ─────────────────────────────────────────
+// On both explore cards only the middle scrolls: the headline stays pinned at
+// the top and the action buttons stay pinned just above the bottom nav, so
+// "connect" / "join" are always reachable however long the profile is.
+// The negative margin + matching padding lets rotated blobs that poke past the
+// 22px gutter show instead of being clipped; the mask fades the last 14px to
+// hint that there is more to scroll.
+const CARD_SCROLL_AREA: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflowY: "auto",
+  overflowX: "hidden",
+  overscrollBehavior: "contain",
+  margin: "0 -22px",
+  padding: "0 22px 14px",
+  WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 14px), transparent)",
+  maskImage: "linear-gradient(to bottom, #000 calc(100% - 14px), transparent)",
 }
 
 // ── Orbital tag layout — 4-corner distribution per the reference ─
@@ -202,9 +223,13 @@ function SpherePeopleCard({
 }) {
   const name = resolveDisplayName(user)
   const family = CARD_FAMILIES[blobSeed % CARD_FAMILIES.length]
-  const allTags = user.lifestyle_tags.slice(0, 6)
+  // Only library vibes orbit the portrait and count toward the match. Life
+  // clues (custom_tags) are shown separately in the info tile and never match.
+  const allTags = user.lifestyle_tags.filter(isLifestyleTag).slice(0, 6)
   const ordered = sortTagsForLayout(allTags, allTags.length)
-  const sharedSet = new Set(currentUserTags)
+  const match = matchVibes(currentUserTags, user.lifestyle_tags)
+  const sharedSet = new Set<string>(match.shared)
+  const lifeClues = sanitizeLifeClues(user.custom_tags)
   const slots = getTagSlots(allTags.length, blobSeed)
   const city = user.city
   const age = user.age
@@ -218,23 +243,23 @@ function SpherePeopleCard({
   return (
     <div
       key={user.id}
-      className="sphere-screen-enter sphere-scroll"
+      className="sphere-screen-enter"
       style={{
         flex: 1,
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
         padding: "0 22px 12px",
-        // On shorter viewports, the orbital tag cluster + bio + action row
-        // can exceed the available height. Make the whole card scrollable
-        // instead of letting absolutely-positioned tags overflow into the
-        // bio underneath.
-        overflowY: "auto",
-        overscrollBehavior: "contain",
       }}
     >
-      {/* Headline */}
-      <div style={{ marginBottom: 6, flexShrink: 0 }}>
+      {/* Headline — pinned. Match count on the right. */}
+      <div
+        style={{
+          marginBottom: 6, flexShrink: 0,
+          display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
         <div
           style={{
             fontFamily: "var(--font-fraunces), Georgia, serif",
@@ -261,12 +286,31 @@ function SpherePeopleCard({
         >
           {name}.
         </div>
+        </div>
+        {currentUserTags.length > 0 && match.of > 0 && (
+          <div
+            style={{
+              flexShrink: 0, marginBottom: 7,
+              fontFamily: "var(--font-inter), sans-serif",
+              fontSize: 11.5, fontWeight: 600,
+              letterSpacing: "-0.005em",
+              color: family.chipInk,
+              background: family.chipBg,
+              padding: "5px 11px",
+              borderRadius: 999,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {match.count} of {match.of} vibes match
+          </div>
+        )}
       </div>
 
-      {/* Portrait + orbital tags. flexShrink: 0 so the cluster keeps its
-          full 326px even when the surrounding card scrolls — otherwise the
-          absolutely-positioned tags would overflow into the bio below. */}
-      <div style={{ position: "relative", flexShrink: 0, height: 326, margin: "8px 0 22px" }}>
+      {/* Scroll area — only the portrait cluster and the intro scroll. */}
+      <div className="sphere-scroll" style={CARD_SCROLL_AREA}>
+      {/* Portrait + orbital tags. Fixed 326px so the absolutely-positioned
+          tags never overflow into the bio below. */}
+      <div style={{ position: "relative", height: 326, margin: "8px 0 22px" }}>
         <div
           style={{
             position: "absolute",
@@ -346,8 +390,6 @@ function SpherePeopleCard({
           background: SPHERE_CREAM,
           borderRadius: 16,
           padding: "12px 14px",
-          marginBottom: 12,
-          flexShrink: 0,
         }}
       >
         <div style={{ display: "inline-flex", marginBottom: 6 }}>
@@ -378,10 +420,35 @@ function SpherePeopleCard({
         >
           {user.ai_profile}
         </div>
+
+        {/* Life clues — written by AI for this person only. */}
+        {lifeClues.length > 0 && (
+          <div
+            style={{
+              marginTop: 12, paddingTop: 10,
+              borderTop: "1px dashed rgba(23,20,21,0.2)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex", alignItems: "center", gap: 5,
+                marginBottom: 8,
+                fontFamily: "var(--font-inter), sans-serif",
+                fontSize: 10.5, fontWeight: 700, letterSpacing: "0.10em",
+                textTransform: "uppercase", color: SPHERE_INK,
+              }}
+            >
+              <Icons.Spark aria-hidden="true" style={{ width: 12, height: 12 }} />
+              {name}&rsquo;s life clues
+            </div>
+            <LifeClueChips clues={lifeClues} size="sm" />
+          </div>
+        )}
+      </div>
       </div>
 
-      {/* Action row */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginTop: "auto" }}>
+      {/* Action row — pinned just above the bottom nav */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, paddingTop: 6 }}>
         <button
           onClick={onBack}
           aria-label="Previous profile"
@@ -491,15 +558,13 @@ function SphereGroupCard({
   return (
     <div
       key={group.id}
-      className="sphere-scroll sphere-screen-enter"
+      className="sphere-screen-enter"
       style={{
         flex: 1,
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
         padding: "0 22px 12px",
-        overflowY: "auto",
-        overscrollBehavior: "contain",
       }}
     >
       <div style={{ marginBottom: 8, flexShrink: 0 }}>
@@ -527,8 +592,11 @@ function SphereGroupCard({
         </div>
       </div>
 
+      {/* Scroll area — members, invitation and shared tags scroll; the title
+          above and the CTAs below stay put. */}
+      <div className="sphere-scroll" style={CARD_SCROLL_AREA}>
       {/* Member row */}
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 6, margin: "8px -4px 6px", flexShrink: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 6, margin: "8px -4px 6px" }}>
         {top4.map((m, i) => {
           const c = SPHERE_PALETTE[memberColors[i % memberColors.length]]
           const rot = i % 2 === 0 ? -4 : 5
@@ -687,7 +755,7 @@ function SphereGroupCard({
           >
             what you share
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14, flexShrink: 0 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {group.shared_tags.map((tg) => {
               const c = sphereFor(tg)
               return (
@@ -712,9 +780,10 @@ function SphereGroupCard({
           </div>
         </>
       )}
+      </div>
 
-      {/* CTAs */}
-      <div style={{ marginTop: "auto", flexShrink: 0 }}>
+      {/* CTAs — pinned just above the bottom nav */}
+      <div style={{ flexShrink: 0, paddingTop: 6 }}>
         {joinError && (
           <p
             style={{
